@@ -92,6 +92,10 @@ void main() {
         'hasConcaveCapInt': false,
         'hasLackOfFusion': false,
         'hasMisalignmentOverlapGap': false,
+        'radialOffsetExtMm': 0.85,
+        'radialOffsetIntMm': 1.15,
+        'radialOffsetMaxMm': 1.15,
+        'undercutDepthMm': 0.35,
       },
     });
 
@@ -120,6 +124,10 @@ void main() {
     expect(col('api5l_surep_ext_max_mm'), '3.50');
     expect(col('api5l_desaxage_max_mm'), '3.00');
     expect(col('api5l_radial_offset_max_mm'), '1.50');
+    expect(col('radial_offset_ext_mm'), '0.850');
+    expect(col('radial_offset_int_mm'), '1.150');
+    expect(col('radial_offset_max_mm'), '1.150');
+    expect(col('undercut_depth_mm'), '0.350');
     expect(col('measure_data_version'), '2');
   });
 

@@ -132,6 +132,16 @@ class WeldGeometryInput {
   final Offset? manualInterLeft;
   final Offset? manualInterRight;
 
+  /// Optional API 5L § 9.13.1 / Fig. 4 b) radial offset (Hi-Lo) handles.
+  final Offset? hiLoExtLeft;
+  final Offset? hiLoExtRight;
+  final Offset? hiLoIntLeft;
+  final Offset? hiLoIntRight;
+
+  /// Optional API 5L § 9.10.2 undercut depth handles.
+  final Offset? undercutTop;
+  final Offset? undercutBottom;
+
   /// Actual base metal thickness in mm. Null or <= 0 marks calibration invalid
   /// (no silent fallback value).
   final double? epReelMm;
@@ -175,6 +185,12 @@ class WeldGeometryInput {
     required this.intCapFlankRight2,
     this.manualInterLeft,
     this.manualInterRight,
+    this.hiLoExtLeft,
+    this.hiLoExtRight,
+    this.hiLoIntLeft,
+    this.hiLoIntRight,
+    this.undercutTop,
+    this.undercutBottom,
     required this.epReelMm,
     this.imageAspect = 1.0,
     this.imageWidthPx,
@@ -264,6 +280,12 @@ class WeldGeometryMetrics {
   final double symmetryExtMm;
   final double symmetryIntMm;
 
+  // Optional API 5L § 9.13.1 (Fig. 4 b) & § 9.10.2 defects measured on image
+  final double? radialOffsetExtMm;
+  final double? radialOffsetIntMm;
+  final double? radialOffsetMaxMm;
+  final double? undercutDepthMm;
+
   // Defect flags
   final bool hasConcaveCapExt;
   final bool hasConcaveCapInt;
@@ -329,6 +351,10 @@ class WeldGeometryMetrics {
     this.aspectRatioInt,
     required this.symmetryExtMm,
     required this.symmetryIntMm,
+    this.radialOffsetExtMm,
+    this.radialOffsetIntMm,
+    this.radialOffsetMaxMm,
+    this.undercutDepthMm,
     required this.hasConcaveCapExt,
     required this.hasConcaveCapInt,
     required this.hasLackOfFusion,
@@ -388,6 +414,10 @@ class WeldGeometryMetrics {
       'aspectRatioInt': r(aspectRatioInt, 3),
       'symmetryExtMm': r(symmetryExtMm),
       'symmetryIntMm': r(symmetryIntMm),
+      'radialOffsetExtMm': r(radialOffsetExtMm),
+      'radialOffsetIntMm': r(radialOffsetIntMm),
+      'radialOffsetMaxMm': r(radialOffsetMaxMm),
+      'undercutDepthMm': r(undercutDepthMm),
       'hasConcaveCapExt': hasConcaveCapExt,
       'hasConcaveCapInt': hasConcaveCapInt,
       'hasLackOfFusion': hasLackOfFusion,
@@ -900,15 +930,16 @@ class WeldGeometryService {
     ));
 
     // 5. Optional Radial Offset / Hi-Lo (§ 9.13.1 / Table 14, J.5, N.5)
-    if (radialOffsetMm != null && radialOffsetMm.isFinite) {
-      final roStatus = radialOffsetMm > maxRadialMm ? Api5lStatus.fail : Api5lStatus.pass;
+    final effectiveRadial = radialOffsetMm ?? metrics.radialOffsetMaxMm;
+    if (effectiveRadial != null && effectiveRadial.isFinite) {
+      final roStatus = effectiveRadial > maxRadialMm ? Api5lStatus.fail : Api5lStatus.pass;
       final tableName = profile == Api5lProfile.annexJ
           ? 'Table J.5'
           : (profile == Api5lProfile.annexN ? 'Table N.5' : 'Table 14');
       items.add(Api5lCheckItem(
         clause: '§ 9.13.1 / $tableName',
         label: 'Décalage radial (Hi-Lo)',
-        measuredMm: radialOffsetMm,
+        measuredMm: effectiveRadial,
         minAllowedMm: 0.0,
         maxAllowedMm: maxRadialMm,
         status: roStatus,
@@ -925,13 +956,14 @@ class WeldGeometryService {
     }
 
     // 6. Optional Undercut (§ 9.10.2)
-    if (undercutMm != null && undercutMm.isFinite) {
+    final effectiveUndercut = undercutMm ?? metrics.undercutDepthMm;
+    if (effectiveUndercut != null && effectiveUndercut.isFinite) {
       final Api5lStatus ucStatus;
       final String ucNote;
-      if (undercutMm <= 0.4) {
+      if (effectiveUndercut <= 0.4) {
         ucStatus = Api5lStatus.pass;
         ucNote = 'Acceptable quelle que soit la longueur (§ 9.10.2 a).';
-      } else if (undercutMm <= 0.8 && undercutMm <= 0.1 * t) {
+      } else if (effectiveUndercut <= 0.8 && effectiveUndercut <= 0.1 * t) {
         ucStatus = Api5lStatus.conditional;
         ucNote = 'Acceptable sous conditions : long. ≤ 0,5t et max 2 / 300 mm (§ 9.10.2 b).';
       } else {
@@ -941,7 +973,7 @@ class WeldGeometryService {
       items.add(Api5lCheckItem(
         clause: '§ 9.10.2',
         label: 'Caniveau (Undercut)',
-        measuredMm: undercutMm,
+        measuredMm: effectiveUndercut,
         minAllowedMm: 0.0,
         maxAllowedMm: math.min(0.8, 0.1 * t),
         status: ucStatus,
@@ -1177,6 +1209,25 @@ class WeldGeometryService {
     final symmetryExtMm = (input.extTop.dx - (input.extLeft.dx + input.extRight.dx) / 2.0) * scaleX;
     final symmetryIntMm = (input.intBottom.dx - (input.intLeft.dx + input.intRight.dx) / 2.0) * scaleX;
 
+    // Optional API 5L § 9.13.1 radial offset (Hi-Lo, Fig. 4 b repères 1 & 4)
+    final double? radialOffsetExtMm =
+        (isValid && input.hiLoExtLeft != null && input.hiLoExtRight != null)
+            ? (input.hiLoExtLeft!.dy - input.hiLoExtRight!.dy).abs() * scaleY
+            : null;
+    final double? radialOffsetIntMm =
+        (isValid && input.hiLoIntLeft != null && input.hiLoIntRight != null)
+            ? (input.hiLoIntLeft!.dy - input.hiLoIntRight!.dy).abs() * scaleY
+            : null;
+    final double? radialOffsetMaxMm = (radialOffsetExtMm != null && radialOffsetIntMm != null)
+        ? math.max(radialOffsetExtMm, radialOffsetIntMm)
+        : (radialOffsetExtMm ?? radialOffsetIntMm);
+
+    // Optional API 5L § 9.10.2 undercut depth
+    final double? undercutDepthMm =
+        (isValid && input.undercutTop != null && input.undercutBottom != null)
+            ? (input.undercutBottom!.dy - input.undercutTop!.dy).abs() * scaleY
+            : null;
+
     // Defect flags
     final hasConcaveCapExt = isValid && surepExtMm < 0;
     final hasConcaveCapInt = isValid && surepIntMm < 0;
@@ -1266,6 +1317,10 @@ class WeldGeometryService {
       aspectRatioInt: aspectRatioInt,
       symmetryExtMm: symmetryExtMm,
       symmetryIntMm: symmetryIntMm,
+      radialOffsetExtMm: radialOffsetExtMm,
+      radialOffsetIntMm: radialOffsetIntMm,
+      radialOffsetMaxMm: radialOffsetMaxMm,
+      undercutDepthMm: undercutDepthMm,
       hasConcaveCapExt: hasConcaveCapExt,
       hasConcaveCapInt: hasConcaveCapInt,
       hasLackOfFusion: hasLackOfFusion,

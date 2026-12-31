@@ -95,6 +95,20 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
   late TextEditingController _pIntPctCtrl;
   late TextEditingController _desaxageCtrl;
   late TextEditingController _interpCtrl;
+  late TextEditingController _hiLoExtCtrl;
+  late TextEditingController _hiLoIntCtrl;
+  late TextEditingController _undercutCtrl;
+
+  // Optional API 5L § 9.13.1 (Fig. 4 b repères 1 & 4) & § 9.10.2 graphical handles
+  bool _enableHiLo = false;
+  Offset? _hiLoExtLeft;
+  Offset? _hiLoExtRight;
+  Offset? _hiLoIntLeft;
+  Offset? _hiLoIntRight;
+
+  bool _enableUndercut = false;
+  Offset? _undercutTop;
+  Offset? _undercutBottom;
 
   // Active handle filter mode ('all', 'ext', 'int', 'epaisseur', 'desaxage')
   String _activeMode = 'ext';
@@ -435,13 +449,35 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
     return null;
   }
 
-  Api5lComplianceResult _evaluateApi5l(WeldGeometryMetrics m) =>
-      WeldGeometryService.evaluateApi5lCompliance(
-        metrics: m,
-        specifiedWallThicknessMm: _specifiedThicknessMm,
-        profile: _api5lProfile,
-        isPipeEnd: _api5lIsPipeEnd,
-      );
+  Api5lComplianceResult _evaluateApi5l(WeldGeometryMetrics m) {
+    final manualHiLoExt = _enableHiLo ? null : WeldGeometryService.parseDecimal(_hiLoExtCtrl.text);
+    final manualHiLoInt = _enableHiLo ? null : WeldGeometryService.parseDecimal(_hiLoIntCtrl.text);
+    final double? manualRadial = (manualHiLoExt != null && manualHiLoInt != null)
+        ? (manualHiLoExt > manualHiLoInt ? manualHiLoExt : manualHiLoInt)
+        : (manualHiLoExt ?? manualHiLoInt);
+    final manualUndercut = _enableUndercut ? null : WeldGeometryService.parseDecimal(_undercutCtrl.text);
+
+    return WeldGeometryService.evaluateApi5lCompliance(
+      metrics: m,
+      specifiedWallThicknessMm: _specifiedThicknessMm,
+      profile: _api5lProfile,
+      isPipeEnd: _api5lIsPipeEnd,
+      radialOffsetMm: manualRadial,
+      undercutMm: manualUndercut,
+    );
+  }
+
+  void _initHiLoHandlesIfNeeded() {
+    _hiLoExtLeft ??= Offset((_extLeft.dx - 0.12).clamp(0.04, 0.45), _epTop.dy);
+    _hiLoExtRight ??= Offset((_extRight.dx + 0.12).clamp(0.55, 0.96), _epTop.dy);
+    _hiLoIntLeft ??= Offset((_intLeft.dx - 0.12).clamp(0.04, 0.45), _epBottom.dy);
+    _hiLoIntRight ??= Offset((_intRight.dx + 0.12).clamp(0.55, 0.96), _epBottom.dy);
+  }
+
+  void _initUndercutHandlesIfNeeded() {
+    _undercutTop ??= Offset((_extLeft.dx - 0.015).clamp(0.04, 0.96), _epTop.dy);
+    _undercutBottom ??= Offset((_extLeft.dx - 0.015).clamp(0.04, 0.96), (_epTop.dy + 0.03).clamp(0.05, 0.95));
+  }
 
   double _resolveImageAspect({Size? canvasSize}) {
     if (_loadedUiImage != null && _loadedUiImage!.height > 0) {
@@ -487,6 +523,12 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
       intCapFlankRight2: _effectiveIntCapFlankRight2,
       manualInterLeft: _manualInterLeft,
       manualInterRight: _manualInterRight,
+      hiLoExtLeft: _enableHiLo ? _hiLoExtLeft : null,
+      hiLoExtRight: _enableHiLo ? _hiLoExtRight : null,
+      hiLoIntLeft: _enableHiLo ? _hiLoIntLeft : null,
+      hiLoIntRight: _enableHiLo ? _hiLoIntRight : null,
+      undercutTop: _enableUndercut ? _undercutTop : null,
+      undercutBottom: _enableUndercut ? _undercutBottom : null,
       epReelMm: epReelMm,
       imageAspect: _resolveImageAspect(canvasSize: canvasSize ?? _lastCanvasSize),
       imageWidthPx: _loadedUiImage?.width,
@@ -521,6 +563,9 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
     _pIntPctCtrl = TextEditingController(text: widget.initialPenetrationInt);
     _desaxageCtrl = TextEditingController(text: widget.initialDesaxage);
     _interpCtrl = TextEditingController(text: widget.initialInterpenetration);
+    _hiLoExtCtrl = TextEditingController();
+    _hiLoIntCtrl = TextEditingController();
+    _undercutCtrl = TextEditingController();
 
     final ep = double.tryParse(widget.initialEpReel.replaceAll(',', '.')) ?? 11.0;
     final pExtP = double.tryParse(widget.initialPenetrationExt.replaceAll(',', '.')) ?? 68.18;
@@ -616,6 +661,35 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
           }
           if (data['api5lIsPipeEnd'] is bool) {
             _api5lIsPipeEnd = data['api5lIsPipeEnd'] as bool;
+          }
+          if (data['enableHiLo'] is bool) {
+            _enableHiLo = data['enableHiLo'] as bool;
+          }
+          _hiLoExtLeft = _listToOffset(data['hiLoExtLeft']);
+          _hiLoExtRight = _listToOffset(data['hiLoExtRight']);
+          _hiLoIntLeft = _listToOffset(data['hiLoIntLeft']);
+          _hiLoIntRight = _listToOffset(data['hiLoIntRight']);
+          if (_enableHiLo) _initHiLoHandlesIfNeeded();
+          if (data['enableUndercut'] is bool) {
+            _enableUndercut = data['enableUndercut'] as bool;
+          }
+          _undercutTop = _listToOffset(data['undercutTop']);
+          _undercutBottom = _listToOffset(data['undercutBottom']);
+          if (_enableUndercut) _initUndercutHandlesIfNeeded();
+          if (!_enableHiLo && data['metrics'] is Map) {
+            final m = data['metrics'] as Map;
+            if (m['radialOffsetExtMm'] is num) {
+              _hiLoExtCtrl.text = WeldGeometryService.formatDecimal((m['radialOffsetExtMm'] as num).toDouble());
+            }
+            if (m['radialOffsetIntMm'] is num) {
+              _hiLoIntCtrl.text = WeldGeometryService.formatDecimal((m['radialOffsetIntMm'] as num).toDouble());
+            }
+          }
+          if (!_enableUndercut && data['metrics'] is Map) {
+            final m = data['metrics'] as Map;
+            if (m['undercutDepthMm'] is num) {
+              _undercutCtrl.text = WeldGeometryService.formatDecimal((m['undercutDepthMm'] as num).toDouble());
+            }
           }
         }
       } catch (e) {
@@ -771,6 +845,9 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
     _pIntPctCtrl.dispose();
     _desaxageCtrl.dispose();
     _interpCtrl.dispose();
+    _hiLoExtCtrl.dispose();
+    _hiLoIntCtrl.dispose();
+    _undercutCtrl.dispose();
     super.dispose();
   }
 
@@ -932,6 +1009,21 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
     // Désaxage (API 5L 46e éd. § 9.13.3 / Figure 4 d)
     _desaxageCtrl.text = WeldGeometryService.formatDecimal(metrics.desaxageMm);
 
+    // Décalage radial Hi-Lo (§ 9.13.1 / Fig. 4 b) & Caniveau (§ 9.10.2)
+    if (_enableHiLo) {
+      _hiLoExtCtrl.text = metrics.radialOffsetExtMm != null
+          ? WeldGeometryService.formatDecimal(metrics.radialOffsetExtMm!)
+          : '';
+      _hiLoIntCtrl.text = metrics.radialOffsetIntMm != null
+          ? WeldGeometryService.formatDecimal(metrics.radialOffsetIntMm!)
+          : '';
+    }
+    if (_enableUndercut) {
+      _undercutCtrl.text = metrics.undercutDepthMm != null
+          ? WeldGeometryService.formatDecimal(metrics.undercutDepthMm!)
+          : '';
+    }
+
     _isUpdatingFromScript = false;
   }
 
@@ -1025,6 +1117,7 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
                       _buildModeMenuItem('int', 'Cordon INT', const Color(0xFFFF9100), Icons.radio_button_checked),
                       _buildModeMenuItem('epaisseur', 'Épaisseur Tôle', const Color(0xFFD97706), Icons.straighten_rounded),
                       _buildModeMenuItem('desaxage', 'Désaxage / Interp.', const Color(0xFFE040FB), Icons.compare_arrows_rounded),
+                      _buildModeMenuItem('defauts', 'Hi-Lo / Caniveaux', const Color(0xFFFF5252), Icons.rule_rounded),
                       _buildModeMenuItem('all', 'Tout afficher', Colors.white, Icons.visibility_rounded),
                     ],
                   ),
@@ -1414,6 +1507,12 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
                               case 'intCapFlankLeft2': _intCapFlankLeft2 = norm; break;
                               case 'interLeft': _manualInterLeft = norm; break;
                               case 'interRight': _manualInterRight = norm; break;
+                              case 'hiLoExtLeft': _hiLoExtLeft = norm; break;
+                              case 'hiLoExtRight': _hiLoExtRight = norm; break;
+                              case 'hiLoIntLeft': _hiLoIntLeft = norm; break;
+                              case 'hiLoIntRight': _hiLoIntRight = norm; break;
+                              case 'undercutTop': _undercutTop = norm; break;
+                              case 'undercutBottom': _undercutBottom = norm; break;
                             }
                             _recalculateFromHandles(size);
                           });
@@ -1485,9 +1584,15 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
                                     intCapFlankLeft2: _effectiveIntCapFlankLeft2,
                                     interLeft: _effectiveInterLeft,
                                     interRight: _effectiveInterRight,
+                                    hiLoExtLeft: _enableHiLo ? _hiLoExtLeft : null,
+                                    hiLoExtRight: _enableHiLo ? _hiLoExtRight : null,
+                                    hiLoIntLeft: _enableHiLo ? _hiLoIntLeft : null,
+                                    hiLoIntRight: _enableHiLo ? _hiLoIntRight : null,
+                                    undercutTop: _enableUndercut ? _undercutTop : null,
+                                    undercutBottom: _enableUndercut ? _undercutBottom : null,
                                     activeMode: _activeMode,
                                     showHandles: _showHandles,
-                                    epReel: double.tryParse(_epReelCtrl.text.replaceAll(',', '.')) ?? 11.0,
+                                    epReel: WeldGeometryService.parseDecimal(_epReelCtrl.text) ?? 0.0,
                                     imageRect: getFittedImageRect(size),
                                     strokeThickness: _repereThickness,
                                     repereTheme: _repereTheme,
@@ -2425,6 +2530,83 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
                 ],
               ],
             ),
+            const SizedBox(height: 12),
+
+            // ── Section 5 : Décalage radial (Hi-Lo Fig. 4b) & Caniveaux (§ 9.10.2) ──
+            _buildSideSection(
+              title: 'Hi-Lo & Caniveaux (API 5L)',
+              icon: Icons.rule_rounded,
+              color: const Color(0xFFFF5252),
+              onTap: () => setState(() => _activeMode = 'defauts'),
+              children: [
+                SwitchListTile(
+                  value: _enableHiLo,
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  activeColor: const Color(0xFFFF5252),
+                  title: const Text(
+                    'Tracer Hi-Lo sur photo (Fig. 4 b : 1 & 4)',
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF1E293B)),
+                  ),
+                  onChanged: (val) {
+                    setState(() {
+                      _enableHiLo = val;
+                      if (val) {
+                        _initHiLoHandlesIfNeeded();
+                        _activeMode = 'defauts';
+                      }
+                      if (_lastCanvasSize != null) _recalculateFromHandles(_lastCanvasSize!);
+                    });
+                  },
+                ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _sideField(
+                        controller: _hiLoExtCtrl,
+                        label: 'Hi-Lo EXT (1, mm)',
+                        onTap: () => setState(() => _activeMode = 'defauts'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _sideField(
+                        controller: _hiLoIntCtrl,
+                        label: 'Hi-Lo INT (4, mm)',
+                        onTap: () => setState(() => _activeMode = 'defauts'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                SwitchListTile(
+                  value: _enableUndercut,
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  activeColor: const Color(0xFFFF1744),
+                  title: const Text(
+                    'Tracer Caniveau sur photo (§ 9.10.2)',
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF1E293B)),
+                  ),
+                  onChanged: (val) {
+                    setState(() {
+                      _enableUndercut = val;
+                      if (val) {
+                        _initUndercutHandlesIfNeeded();
+                        _activeMode = 'defauts';
+                      }
+                      if (_lastCanvasSize != null) _recalculateFromHandles(_lastCanvasSize!);
+                    });
+                  },
+                ),
+                _sideField(
+                  controller: _undercutCtrl,
+                  label: 'Profondeur caniveau (mm)',
+                  hint: '≤ 0,40 OK · 0,40–0,80 cond. · > 0,80 défaut',
+                  onTap: () => setState(() => _activeMode = 'defauts'),
+                ),
+              ],
+            ),
             const SizedBox(height: 16),
 
             // ── Switch : Dessiner lignes ──
@@ -2663,6 +2845,7 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
       case 'int': return const Color(0xFFFF9100);
       case 'epaisseur': return const Color(0xFFD97706);
       case 'desaxage': return const Color(0xFFE040FB);
+      case 'defauts': return const Color(0xFFFF5252);
       case 'all': return Colors.white;
       default: return Colors.white70;
     }
@@ -2674,6 +2857,7 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
       case 'int': return 'Cordon INT';
       case 'epaisseur': return 'Épaisseur Tôle';
       case 'desaxage': return 'Désaxage / Interp.';
+      case 'defauts': return 'Hi-Lo / Caniveaux';
       case 'all': return 'Tout afficher';
       default: return 'Mode';
     }
@@ -2685,6 +2869,7 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
       case 'int': return Icons.radio_button_checked;
       case 'epaisseur': return Icons.straighten_rounded;
       case 'desaxage': return Icons.compare_arrows_rounded;
+      case 'defauts': return Icons.rule_rounded;
       case 'all': return Icons.visibility_rounded;
       default: return Icons.visibility_rounded;
     }
@@ -2828,6 +3013,30 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
       handles['interLeft'] = Offset(imageRect.left + _effectiveInterLeft.dx * imageRect.width, imageRect.top + _effectiveInterLeft.dy * imageRect.height);
       handles['interRight'] = Offset(imageRect.left + _effectiveInterRight.dx * imageRect.width, imageRect.top + _effectiveInterRight.dy * imageRect.height);
     }
+    if (_activeMode == 'all' || _activeMode == 'defauts') {
+      if (_enableHiLo) {
+        if (_hiLoExtLeft != null) {
+          handles['hiLoExtLeft'] = Offset(imageRect.left + _hiLoExtLeft!.dx * imageRect.width, imageRect.top + _hiLoExtLeft!.dy * imageRect.height);
+        }
+        if (_hiLoExtRight != null) {
+          handles['hiLoExtRight'] = Offset(imageRect.left + _hiLoExtRight!.dx * imageRect.width, imageRect.top + _hiLoExtRight!.dy * imageRect.height);
+        }
+        if (_hiLoIntLeft != null) {
+          handles['hiLoIntLeft'] = Offset(imageRect.left + _hiLoIntLeft!.dx * imageRect.width, imageRect.top + _hiLoIntLeft!.dy * imageRect.height);
+        }
+        if (_hiLoIntRight != null) {
+          handles['hiLoIntRight'] = Offset(imageRect.left + _hiLoIntRight!.dx * imageRect.width, imageRect.top + _hiLoIntRight!.dy * imageRect.height);
+        }
+      }
+      if (_enableUndercut) {
+        if (_undercutTop != null) {
+          handles['undercutTop'] = Offset(imageRect.left + _undercutTop!.dx * imageRect.width, imageRect.top + _undercutTop!.dy * imageRect.height);
+        }
+        if (_undercutBottom != null) {
+          handles['undercutBottom'] = Offset(imageRect.left + _undercutBottom!.dx * imageRect.width, imageRect.top + _undercutBottom!.dy * imageRect.height);
+        }
+      }
+    }
 
     String? closestKey;
     double minDistance = 35.0;
@@ -2866,6 +3075,12 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
       case 'intCapFlankRight1': case 'intCapFlankRight2': return 'Flanc Chapeau D. (INT)';
       case 'interLeft': return 'Interpénétration Gauche';
       case 'interRight': return 'Interpénétration Droite';
+      case 'hiLoExtLeft': return 'Hi-Lo EXT Gauche (rep. 1)';
+      case 'hiLoExtRight': return 'Hi-Lo EXT Droit (rep. 1)';
+      case 'hiLoIntLeft': return 'Hi-Lo INT Gauche (rep. 4)';
+      case 'hiLoIntRight': return 'Hi-Lo INT Droit (rep. 4)';
+      case 'undercutTop': return 'Surface réf. Caniveau (§ 9.10.2)';
+      case 'undercutBottom': return 'Fond Caniveau (§ 9.10.2)';
       default: return 'Repère de mesure';
     }
   }
@@ -3040,9 +3255,15 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
         intCapFlankLeft2: _effectiveIntCapFlankLeft2,
         interLeft: _effectiveInterLeft,
         interRight: _effectiveInterRight,
+        hiLoExtLeft: _enableHiLo ? _hiLoExtLeft : null,
+        hiLoExtRight: _enableHiLo ? _hiLoExtRight : null,
+        hiLoIntLeft: _enableHiLo ? _hiLoIntLeft : null,
+        hiLoIntRight: _enableHiLo ? _hiLoIntRight : null,
+        undercutTop: _enableUndercut ? _undercutTop : null,
+        undercutBottom: _enableUndercut ? _undercutBottom : null,
         activeMode: 'all',
         showHandles: false,
-        epReel: double.tryParse(_epReelCtrl.text.replaceAll(',', '.')) ?? 11.0,
+        epReel: WeldGeometryService.parseDecimal(_epReelCtrl.text) ?? 0.0,
         imageRect: Rect.fromLTWH(0, 0, w, h),
         strokeThickness: _repereThickness,
         repereTheme: _repereTheme,
@@ -3154,7 +3375,25 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
       'displayFilter': _displayFilter,
       'api5lProfile': _api5lProfile.name,
       'api5lIsPipeEnd': _api5lIsPipeEnd,
-      'metrics': finalMetrics.toScientificMap(),
+      'enableHiLo': _enableHiLo,
+      'hiLoExtLeft': _offsetToList(_hiLoExtLeft),
+      'hiLoExtRight': _offsetToList(_hiLoExtRight),
+      'hiLoIntLeft': _offsetToList(_hiLoIntLeft),
+      'hiLoIntRight': _offsetToList(_hiLoIntRight),
+      'enableUndercut': _enableUndercut,
+      'undercutTop': _offsetToList(_undercutTop),
+      'undercutBottom': _offsetToList(_undercutBottom),
+      'metrics': {
+        ...finalMetrics.toScientificMap(),
+        if (!_enableHiLo && WeldGeometryService.parseDecimal(_hiLoExtCtrl.text) != null)
+          'radialOffsetExtMm': WeldGeometryService.parseDecimal(_hiLoExtCtrl.text),
+        if (!_enableHiLo && WeldGeometryService.parseDecimal(_hiLoIntCtrl.text) != null)
+          'radialOffsetIntMm': WeldGeometryService.parseDecimal(_hiLoIntCtrl.text),
+        if (!_enableHiLo && finalApi5l.items.any((i) => i.clause.startsWith('§ 9.13.1') && i.measuredMm != null))
+          'radialOffsetMaxMm': finalApi5l.items.firstWhere((i) => i.clause.startsWith('§ 9.13.1')).measuredMm,
+        if (!_enableUndercut && WeldGeometryService.parseDecimal(_undercutCtrl.text) != null)
+          'undercutDepthMm': WeldGeometryService.parseDecimal(_undercutCtrl.text),
+      },
       'api5l': finalApi5l.toMap(),
     };
     final measureDataJson = jsonEncode(measureDataMap);
@@ -3199,6 +3438,12 @@ class _WeldOverlayPainter extends CustomPainter {
   final Offset intCapFlankLeft1, intCapFlankLeft2;
   final Offset interLeft;
   final Offset interRight;
+  final Offset? hiLoExtLeft;
+  final Offset? hiLoExtRight;
+  final Offset? hiLoIntLeft;
+  final Offset? hiLoIntRight;
+  final Offset? undercutTop;
+  final Offset? undercutBottom;
   final String activeMode;
   final bool showHandles;
   final double epReel;
@@ -3236,6 +3481,12 @@ class _WeldOverlayPainter extends CustomPainter {
     required this.intCapFlankLeft2,
     required this.interLeft,
     required this.interRight,
+    this.hiLoExtLeft,
+    this.hiLoExtRight,
+    this.hiLoIntLeft,
+    this.hiLoIntRight,
+    this.undercutTop,
+    this.undercutBottom,
     required this.activeMode,
     this.showHandles = true,
     required this.epReel,
@@ -3645,6 +3896,101 @@ class _WeldOverlayPainter extends CustomPainter {
         canvas.drawLine(Offset(pM1.dx, midY), Offset(pM1.dx + dir * arrowH * 1.5, midY + arrowH), paintArrow);
         canvas.drawLine(Offset(pM1.dx, midY - 5 * sf), Offset(pM1.dx, midY + 5 * sf), paintArrow);
         canvas.drawLine(Offset(pM2.dx, midY - 5 * sf), Offset(pM2.dx, midY + 5 * sf), paintArrow);
+      }
+    }
+
+    // ── Décalage radial Hi-Lo (§ 9.13.1 / Fig. 4 b repères 1 & 4) & Caniveau (§ 9.10.2) ──
+    final showDefauts = activeMode == 'all' || activeMode == 'defauts';
+    if (showDefauts) {
+      final epNormH = (epBottom.dy - epTop.dy).abs();
+      final scaleY = (epReel > 0 && epNormH > 0.005) ? (epReel / epNormH) : 0.0;
+
+      void drawVerticalOffsetPair(Offset? leftNorm, Offset? rightNorm, Color color, String tag) {
+        if (leftNorm == null || rightNorm == null) return;
+        final pL = Offset(imageRect.left + leftNorm.dx * imageRect.width, imageRect.top + leftNorm.dy * imageRect.height);
+        final pR = Offset(imageRect.left + rightNorm.dx * imageRect.width, imageRect.top + rightNorm.dy * imageRect.height);
+        final midX = (pL.dx + pR.dx) / 2.0;
+
+        final lineP = Paint()
+          ..color = color
+          ..strokeWidth = (effThick * 0.85).clamp(1.2, 8.0)
+          ..style = PaintingStyle.stroke;
+
+        _drawDashedLine(canvas, pL, Offset(midX, pL.dy), lineP, dashLen: 5.0 * sf, gapLen: 3.0 * sf);
+        _drawDashedLine(canvas, pR, Offset(midX, pR.dy), lineP, dashLen: 5.0 * sf, gapLen: 3.0 * sf);
+        canvas.drawLine(Offset(midX, pL.dy), Offset(midX, pR.dy), lineP);
+
+        final arrowH = 4.0 * sf;
+        canvas.drawLine(Offset(midX - arrowH, pL.dy), Offset(midX + arrowH, pL.dy), lineP);
+        canvas.drawLine(Offset(midX - arrowH, pR.dy), Offset(midX + arrowH, pR.dy), lineP);
+
+        if (showHandles) {
+          _drawFlankHandle(canvas, pL, color, sf);
+          _drawFlankHandle(canvas, pR, color, sf);
+        }
+
+        final valMm = (leftNorm.dy - rightNorm.dy).abs() * scaleY;
+        final label = scaleY > 0 ? '$tag: ${valMm.toStringAsFixed(2)} mm' : tag;
+        final tp = TextPainter(
+          text: TextSpan(
+            text: label,
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: (9.5 * sf).clamp(8.5, 16.0),
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        final boxCenter = Offset(midX, (pL.dy + pR.dy) / 2.0 - 12 * sf);
+        final rect = Rect.fromCenter(center: boxCenter, width: tp.width + 8 * sf, height: tp.height + 4 * sf);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(rect, Radius.circular(4 * sf)),
+          Paint()..color = color.withValues(alpha: 0.9),
+        );
+        tp.paint(canvas, Offset(rect.left + 4 * sf, rect.top + 2 * sf));
+      }
+
+      drawVerticalOffsetPair(hiLoExtLeft, hiLoExtRight, const Color(0xFFFF5252), 'Hi-Lo 1');
+      drawVerticalOffsetPair(hiLoIntLeft, hiLoIntRight, const Color(0xFFFF4081), 'Hi-Lo 4');
+
+      if (undercutTop != null && undercutBottom != null) {
+        final pT = Offset(imageRect.left + undercutTop!.dx * imageRect.width, imageRect.top + undercutTop!.dy * imageRect.height);
+        final pB = Offset(imageRect.left + undercutBottom!.dx * imageRect.width, imageRect.top + undercutBottom!.dy * imageRect.height);
+        final ucPaint = Paint()
+          ..color = const Color(0xFFFF1744)
+          ..strokeWidth = (effThick * 0.9).clamp(1.4, 8.0)
+          ..style = PaintingStyle.stroke;
+
+        final refX = (pT.dx + pB.dx) / 2.0;
+        canvas.drawLine(Offset(refX - 10 * sf, pT.dy), Offset(refX + 10 * sf, pT.dy), ucPaint);
+        canvas.drawLine(Offset(refX - 10 * sf, pB.dy), Offset(refX + 10 * sf, pB.dy), ucPaint);
+        canvas.drawLine(Offset(refX, pT.dy), Offset(refX, pB.dy), ucPaint);
+
+        if (showHandles) {
+          _drawFlankHandle(canvas, pT, const Color(0xFFFF1744), sf);
+          _drawFlankHandle(canvas, pB, const Color(0xFFFF1744), sf);
+        }
+
+        final depthMm = (undercutBottom!.dy - undercutTop!.dy).abs() * scaleY;
+        final label = scaleY > 0 ? 'Can.: ${depthMm.toStringAsFixed(2)} mm' : 'Caniveau';
+        final tp = TextPainter(
+          text: TextSpan(
+            text: label,
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: (9.5 * sf).clamp(8.5, 16.0),
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        final rect = Rect.fromLTWH(refX + 8 * sf, (pT.dy + pB.dy) / 2.0 - tp.height / 2 - 2 * sf, tp.width + 8 * sf, tp.height + 4 * sf);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(rect, Radius.circular(4 * sf)),
+          Paint()..color = const Color(0xFFD50000).withValues(alpha: 0.92),
+        );
+        tp.paint(canvas, Offset(rect.left + 4 * sf, rect.top + 2 * sf));
       }
     }
   }

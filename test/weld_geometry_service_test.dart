@@ -19,6 +19,12 @@ WeldGeometryInput _makeInput({
   Offset intLeft = const Offset(0.3, 0.7),
   Offset intRight = const Offset(0.7, 0.7),
   Offset intDeep = const Offset(0.5, 0.45),
+  Offset? hiLoExtLeft,
+  Offset? hiLoExtRight,
+  Offset? hiLoIntLeft,
+  Offset? hiLoIntRight,
+  Offset? undercutTop,
+  Offset? undercutBottom,
 }) {
   Offset lerp(Offset a, Offset b, double t) => Offset(a.dx + (b.dx - a.dx) * t, a.dy + (b.dy - a.dy) * t);
 
@@ -49,6 +55,12 @@ WeldGeometryInput _makeInput({
     intCapFlankLeft2: lerp(intBottom, intLeft, 2 / 3),
     intCapFlankRight1: lerp(intRight, intBottom, 1 / 3),
     intCapFlankRight2: lerp(intRight, intBottom, 2 / 3),
+    hiLoExtLeft: hiLoExtLeft,
+    hiLoExtRight: hiLoExtRight,
+    hiLoIntLeft: hiLoIntLeft,
+    hiLoIntRight: hiLoIntRight,
+    undercutTop: undercutTop,
+    undercutBottom: undercutBottom,
     epReelMm: epReelMm,
     imageAspect: imageAspect,
     imageWidthPx: imageWidthPx,
@@ -314,6 +326,41 @@ void main() {
         extRight: const Offset(0.3, 0.3),
       ));
       expect(inverted.reliabilityWarnings.length, greaterThanOrEqualTo(2));
+    });
+
+    test('computes Hi-Lo radial offset (Fig. 4b) and undercut (§ 9.10.2) directly from graphical handles', () {
+      // scaleY = 10 / 0.4 = 25 mm/unit
+      // hiLoExt delta = 0.04 => 1.00 mm (PASS <= 1.5 mm)
+      // hiLoInt delta = 0.068 => 1.70 mm (FAIL > 1.5 mm Table 14)
+      // undercut delta = 0.02 => 0.50 mm (CONDITIONAL § 9.10.2 b)
+      final m = WeldGeometryService.compute(_makeInput(
+        epReelMm: 10.0,
+        hiLoExtLeft: const Offset(0.18, 0.30),
+        hiLoExtRight: const Offset(0.82, 0.34),
+        hiLoIntLeft: const Offset(0.18, 0.70),
+        hiLoIntRight: const Offset(0.82, 0.768),
+        undercutTop: const Offset(0.29, 0.30),
+        undercutBottom: const Offset(0.29, 0.32),
+      ));
+
+      expect(m.radialOffsetExtMm, closeTo(1.0, 1e-4));
+      expect(m.radialOffsetIntMm, closeTo(1.7, 1e-4));
+      expect(m.radialOffsetMaxMm, closeTo(1.7, 1e-4));
+      expect(m.undercutDepthMm, closeTo(0.5, 1e-4));
+
+      // evaluateApi5lCompliance automatically pulls handle metrics when explicit args are omitted
+      final eval = WeldGeometryService.evaluateApi5lCompliance(
+        metrics: m,
+        specifiedWallThicknessMm: 10.0,
+      );
+      final radItem = eval.items.firstWhere((i) => i.clause.startsWith('§ 9.13.1'));
+      final ucItem = eval.items.firstWhere((i) => i.clause == '§ 9.10.2');
+
+      expect(radItem.status, Api5lStatus.fail);
+      expect(radItem.measuredMm, closeTo(1.7, 1e-4));
+      expect(ucItem.status, Api5lStatus.conditional);
+      expect(ucItem.measuredMm, closeTo(0.5, 1e-4));
+      expect(eval.overallStatus, Api5lStatus.fail);
     });
   });
 }
