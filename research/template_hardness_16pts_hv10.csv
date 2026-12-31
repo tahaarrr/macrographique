@@ -1,0 +1,2 @@
+pv_numero,echantillon_num,sample_id,hv_limit_spec,hv1_ext_mb_d,hv2_ext_zat_d,hv3_ext_zf_d,hv4_ext_zf_g,hv5_ext_zat_g,hv6_ext_mb_g,hv7_mid_mb_d,hv8_mid_zat_d,hv9_mid_zf_recouv,hv10_mid_zat_g,hv11_mid_mb_g,hv12_int_mb_d,hv13_int_zat_d,hv14_int_zf,hv15_int_zat_g,hv16_int_mb_g,notes
+PV_001,1,S01,250,,,,,,,,,,,,,,,,,Remplir avec les valeurs HV10 Zwick/Roell (10 kgf) selon le schéma 1-16
