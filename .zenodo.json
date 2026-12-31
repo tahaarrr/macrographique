@@ -1,0 +1,31 @@
+{
+  "title": "Macrographique: An Offline-First Cross-Platform Tool for Vector-Based Weld Macrographic Metrology and Automated API 5L Compliance Evaluation",
+  "description": "MIT-licensed, offline-first, cross-platform (Windows, Android, Web) Flutter/Dart/SQLite software for vector-based weld macrographic metrology, tilt-compensated cubic Bezier modeling, automated API Specification 5L (46th Edition, 2018) compliance evaluation, and ISO/IEC 17025-oriented audit reporting.",
+  "upload_type": "software",
+  "license": "MIT",
+  "version": "1.2.2",
+  "creators": [
+    {
+      "name": "Ayati, Tahar",
+      "affiliation": "Mechanical Testing Laboratory, ALTUMET, Réghaïa, Algiers, Algeria"
+    }
+  ],
+  "keywords": [
+    "weld macrography",
+    "API Specification 5L",
+    "submerged arc welding",
+    "SAWH",
+    "cubic Bezier metrology",
+    "ISO/IEC 17025",
+    "measurement uncertainty",
+    "Flutter"
+  ],
+  "related_identifiers": [
+    {
+      "scheme": "url",
+      "identifier": "https://tahaarrr.github.io/macrographique/",
+      "relation": "isSupplementedBy",
+      "resource_type": "software"
+    }
+  ]
+}
