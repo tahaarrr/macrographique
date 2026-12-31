@@ -3,7 +3,7 @@
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
 \usepackage[english]{babel}
-\usepackage[margin=2.05cm]{geometry}
+\usepackage[margin=1.9cm]{geometry}
 \usepackage{microtype}
 \usepackage{amsmath,amssymb}
 \usepackage{graphicx}
@@ -24,14 +24,25 @@
 \definecolor{linegray}{HTML}{CBD5E1}
 
 \lstset{
-  basicstyle=\ttfamily\footnotesize,
+  basicstyle=\ttfamily\scriptsize,
   backgroundcolor=\color{codebg},
   frame=single,
   rulecolor=\color{linegray},
   breaklines=true,
   columns=fullflexible,
-  aboveskip=6pt,
-  belowskip=6pt
+  aboveskip=4pt,
+  belowskip=4pt
+}
+
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+\let\oldthebibliography\thebibliography
+\renewcommand{\thebibliography}[1]{%
+  \oldthebibliography{#1}%
+  \small
+  \setlength{\itemsep}{2pt plus 0.5pt}%
+  \setlength{\parskip}{0pt}%
 }
 
 \graphicspath{{figures/}}
@@ -62,19 +73,19 @@ Cross-sectional macrographic examination is a mandatory quality-control check in
 \begin{table}[H]
 \centering
 \small
-\renewcommand{\arraystretch}{1.22}
-\begin{tabularx}{\textwidth}{>{\bfseries\color{navy}}p{0.34\textwidth} X}
+\renewcommand{\arraystretch}{1.18}
+\begin{tabularx}{\textwidth}{L{0.31\textwidth} Y}
 \toprule
-Current code version & \texttt{v1.2.2} (MIT-licensed release) \\
-Permanent link to repository & \url{https://github.com/tahaarrr/macrographique} \\
-Archival DOI (Zenodo) & \href{https://doi.org/10.5281/zenodo.25849059}{\texttt{https://doi.org/10.5281/zenodo.25849059}} \\
-Live web demonstration (PWA) & \url{https://tahaarrr.github.io/macrographique/} \\
-Continuous integration (CI) & GitHub Actions (\texttt{.github/workflows/ci.yml}: \texttt{dart analyze} \& \texttt{flutter test}) \\
-Legal code license & MIT License \\
-Code versioning system & Git \\
-Languages, frameworks \& storage & Dart / Flutter (Windows, Android, Web), SQLite; Python (\texttt{research/} analysis scripts) \\
-Runtime / build requirements & Flutter SDK $\ge 3.x$ (Dart $\ge 3.0.0$); Python $\ge 3.10$ (\texttt{numpy}, \texttt{pandas}, \texttt{matplotlib}, \texttt{scipy}) \\
-Support \& contact email & \href{mailto:ayati.tahar@gmail.com}{\texttt{ayati.tahar@gmail.com}} \\
+\textcolor{navy}{\textbf{Current code version}} & \texttt{v1.2.2} (MIT-licensed release) \\
+\textcolor{navy}{\textbf{Permanent link to repository}} & \url{https://github.com/tahaarrr/macrographique} \\
+\textcolor{navy}{\textbf{Archival DOI (Zenodo)}} & \href{https://doi.org/10.5281/zenodo.25849059}{\texttt{https://doi.org/10.5281/zenodo.25849059}} \\
+\textcolor{navy}{\textbf{Live web demonstration (PWA)}} & \url{https://tahaarrr.github.io/macrographique/} \\
+\textcolor{navy}{\textbf{Continuous integration (CI)}} & GitHub Actions (\texttt{.github/workflows/ci.yml}: \texttt{dart analyze} \& \texttt{flutter test}) \\
+\textcolor{navy}{\textbf{Legal code license}} & MIT License \\
+\textcolor{navy}{\textbf{Code versioning system}} & Git \\
+\textcolor{navy}{\textbf{Languages, frameworks \& storage}} & Dart / Flutter (Windows, Android, Web), SQLite; Python (\texttt{research/} analysis scripts) \\
+\textcolor{navy}{\textbf{Runtime / build requirements}} & Flutter SDK $\ge 3.x$ (Dart $\ge 3.0.0$); Python $\ge 3.10$ (\texttt{numpy}, \texttt{pandas}, \texttt{matplotlib}, \texttt{scipy}) \\
+\textcolor{navy}{\textbf{Support \& contact email}} & \href{mailto:ayati.tahar@gmail.com}{\texttt{ayati.tahar@gmail.com}} \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -96,12 +107,13 @@ Yet in routine production and qualification laboratories, macrographic measureme
 
 General-purpose open-source image analysis platforms such as \textbf{ImageJ} \cite{Schneider2012ImageJ} and domain-specific microstructure toolboxes such as \textbf{MATBOX} \cite{UsseglioViretta2022MATBOX} provide powerful image segmentation and quantitative characterization pipelines for scientific microscopy, but they do not encode pipe-welding standards, dual-pass SAW cubic B\'ezier contours, API~5L acceptance tables, or ISO~17025-ready test-report generation. Conversely, recent peer-reviewed welding studies highlight the continuing engineering value of accurate cross-sectional weld geometry: experimental SAW investigations correlate bead width, penetration, and HAZ size with productivity and toughness \cite{Conte2024SAW,Shin2025SAWGroove}, foundational statistical models link SAW process variables directly to dilution and bead geometry in pipes \cite{Murugan1993SAW,Murugan2005SAWPipes,Kou2020WeldingMetallurgy}, and deep-learning frameworks extract geometric arc-welding features via semantic segmentation \cite{Huu2026ArcSeg}---though deep-learning approaches typically require labeled training datasets and GPU infrastructure unavailable in offline quality-control labs. Beyond primary pass compliance, derived geometric attributes such as weld toe angle strongly govern local stress concentration factors (SCF) and fatigue life \cite{Molski2024SCF,Molski2020SCF,Brennan2000SCF,Teran2013SCF}, while the width-to-depth aspect ratio ($L/P$) informs solidification hot-cracking susceptibility \cite{Maile2025HotCracking,Kou2020WeldingMetallurgy}. Table~\ref{tab:comparison} summarizes how \textbf{Macrographique} bridges this gap between generic image-analysis tools and standards-driven industrial inspection.
 
-\begin{table}[H]
+\begin{table}[htbp]
 \centering
 \small
+\renewcommand{\arraystretch}{1.14}
 \caption{Comparison between conventional macrographic workflows and \textbf{Macrographique}.}
 \label{tab:comparison}
-\begin{tabularx}{\textwidth}{>{\bfseries}p{0.26\textwidth} p{0.21\textwidth} p{0.23\textwidth} X}
+\begin{tabularx}{\textwidth}{>{\bfseries}L{0.255\textwidth} L{0.20\textwidth} L{0.215\textwidth} Y}
 \toprule
 Capability & Manual (Ruler / Print) & Generic (ImageJ / CAD) & \textbf{Macrographique} \\
 \midrule
@@ -172,9 +184,9 @@ Figure~\ref{fig:workstation} presents the desktop measuring workstation inspecti
 
 Figure~\ref{fig:geom_model} summarizes the coordinate system and geometric quantities computed in a single deterministic pass.
 
-\begin{figure}[H]
+\begin{figure}[htbp]
     \centering
-    \includegraphics[width=0.90\textwidth]{fig_geometry_model.pdf}
+    \includegraphics[width=0.88\textwidth]{fig_geometry_model.pdf}
     \caption{Tilt-compensated local orthonormal frame $(\mathbf{u},\mathbf{v})$ rotated by angle $\theta$ (\texttt{epTiltDeg}), illustrating external and internal cubic B\'ezier beads, caliper thickness calibration ($E_{\mathrm{r\acute{e}el}}$), API~5L Fig.~4b radial offset (Hi-Lo~1), Fig.~4d misalignment ($d = |u_{M_1}-u_{M_2}|$), real 2D overlap area ($A_\cap$), and weld toe angle ($\theta_{\mathrm{toe}}$).}
     \label{fig:geom_model}
 \end{figure}
@@ -227,13 +239,13 @@ Because the full cubic B\'ezier boundary is already available, \texttt{WeldGeome
 
 In line with ISO/IEC~17025 \cite{ISO17025} and the Guide to the Expression of Uncertainty in Measurement (\textbf{GUM}, JCGM~100:2008) \cite{JCGM100_2008}, Table~\ref{tab:uncertainty} decomposes the dominant uncertainty contributors affecting any calibrated macrographic measurement performed with \textbf{Macrographique}.
 
-\begin{table}[H]
+\begin{table}[htbp]
 \centering
 \small
-\renewcommand{\arraystretch}{1.18}
+\renewcommand{\arraystretch}{1.14}
 \caption{Qualitative and structural measurement uncertainty budget following JCGM~100:2008 (GUM) \cite{JCGM100_2008}.}
 \label{tab:uncertainty}
-\begin{tabularx}{\textwidth}{>{\bfseries}p{0.26\textwidth} c p{0.21\textwidth} X}
+\begin{tabularx}{\textwidth}{>{\bfseries}L{0.255\textwidth} c L{0.235\textwidth} Y}
 \toprule
 Source of Uncertainty & Type & Typical Magnitude & Mitigation in \textbf{Macrographique} \\
 \midrule
@@ -251,13 +263,13 @@ Operator handle placement & A & To be quantified by Gauge~R\&R & Persistent JSON
 
 A frequent source of error in custom inspection spreadsheets is mixing nominal and actual thickness or citing obsolete clause numbers. Table~\ref{tab:api5l} documents the exact clauses and formulas implemented in \texttt{WeldGeometryService.evaluateApi5lCompliance()} directly from \textbf{API Specification~5L, 46th Edition (April 2018, incl.\ Errata~1)} \cite{API5L2018}. Crucially, acceptance limits are evaluated against the \textbf{specified (nominal) wall thickness $t$} (\texttt{epNominale}); if omitted, the software falls back to $E_{\mathrm{r\acute{e}el}}$ only while explicitly flagging \texttt{usedNominalThickness = false}.
 
-\begin{table}[H]
+\begin{table}[htbp]
 \centering
 \small
-\renewcommand{\arraystretch}{1.2}
+\renewcommand{\arraystretch}{1.14}
 \caption{Exact API Specification 5L (46th Ed., 2018) clauses, formulas, and thresholds implemented in \textbf{Macrographique} for SAW and COW welded pipe.}
 \label{tab:api5l}
-\begin{tabularx}{\textwidth}{>{\bfseries}p{0.23\textwidth} p{0.24\textwidth} X}
+\begin{tabularx}{\textwidth}{>{\bfseries}L{0.215\textwidth} L{0.225\textwidth} Y}
 \toprule
 Criterion & Clause / Reference & Formula \& Acceptance Limit (using specified $t$) \\
 \midrule
@@ -297,6 +309,7 @@ Macrographic verification once per shift + size change; software checks $\Delta_
 
 Every saved measurement serializes both the editable geometric state and a frozen numeric snapshot inside \texttt{measureData} JSON (\texttt{version: 2}), preserving full backward compatibility with legacy \texttt{v1} records. The snippet below is an \emph{illustrative schema example} demonstrating field structure (not a verbatim dump of specimen~\textbf{S01}):
 
+\begin{minipage}{\textwidth}
 \begin{lstlisting}
 {
   "version": 2,
@@ -316,6 +329,7 @@ Every saved measurement serializes both the editable geometric state and a froze
   "api5l": { "overallStatus": "pass", "usedNominalThickness": true, "referenceThicknessMm": 9.25 }
 }
 \end{lstlisting}
+\end{minipage}
 
 Additionally, \texttt{reliabilityWarnings} automatically alerts the operator whenever handles are inverted ($v_{\mathrm{bot}} \le v_{\mathrm{top}}$ or crossed bead toes), image pixel dimensions are unavailable, or $L/P$ lies outside physically plausible limits ($<0.25$ or $>8.0$).
 
@@ -323,12 +337,13 @@ Additionally, \texttt{reliabilityWarnings} automatically alerts the operator whe
 
 Static analysis (\texttt{dart analyze lib test}) reports \textbf{zero issues}, and \textbf{16 automated tests} (\texttt{flutter test}) pass across six verification groups (Table~\ref{tab:tests}), executed continuously via GitHub Actions (\texttt{.github/workflows/ci.yml}).
 
-\begin{table}[H]
+\begin{table}[htbp]
 \centering
 \small
+\renewcommand{\arraystretch}{1.14}
 \caption{Summary of the 16 automated tests validating \textbf{Macrographique}.}
 \label{tab:tests}
-\begin{tabularx}{\textwidth}{>{\bfseries}p{0.27\textwidth} c X}
+\begin{tabularx}{\textwidth}{>{\bfseries}L{0.255\textwidth} c Y}
 \toprule
 Test Group & Count & Key Verified Properties \\
 \midrule
@@ -352,8 +367,8 @@ For illustrative transparency on specimen \textbf{S01} ($E_{\mathrm{photo}} = 19
 G &= \frac{E_{\mathrm{photo}}}{E_{\mathrm{r\acute{e}el}}} = \frac{19.95}{9.50} = 2.10\times, \\
 p_{\mathrm{ext}} &= 9.50 \times 0.5589 = 5.31\,\mathrm{mm}, \qquad p_{\mathrm{int}} = 9.50 \times 0.6411 = 6.09\,\mathrm{mm}, \\
 \Delta_{\mathrm{vert}} &= (5.31 + 6.09) - 9.50 = +1.90\,\mathrm{mm}, \\
-Q_{\mathrm{EXT}} &= 1.0 \times 6\times 10^{-5} \times \frac{33 \times 850}{1.25} = 1.346\,\mathrm{kJ/mm}, \quad
-Q_{\mathrm{INT}} = 1.0 \times 6\times 10^{-5} \times \frac{34 \times 650}{1.25} = 1.061\,\mathrm{kJ/mm}, \\
+Q_{\mathrm{EXT}} &= 1.0 \times 6\times 10^{-5} \times \frac{33 \times 850}{1.25} = 1.346\,\mathrm{kJ/mm}, \\
+Q_{\mathrm{INT}} &= 1.0 \times 6\times 10^{-5} \times \frac{34 \times 650}{1.25} = 1.061\,\mathrm{kJ/mm}, \\
 J_{\mathrm{EXT}} &= \frac{850}{\pi (4.0/2)^2} = 67.6\,\mathrm{A/mm^2}, \qquad
 J_{\mathrm{INT}} = \frac{650}{\pi (3.2/2)^2} = 80.8\,\mathrm{A/mm^2}.
 \end{align}
@@ -433,7 +448,7 @@ Future work will focus on (i) completing a multi-operator Gauge~R\&R and Bland--
 \section*{Declaration of Competing Interest and Data Availability}
 The author declares no known competing financial interests or personal relationships that could have appeared to influence the work reported in this paper. Source code, automated tests, CI configuration, figure-generation scripts, and the anonymized dataset (\texttt{research/dataset\_11\_tubes\_anon.csv}) are openly available under the MIT License at \url{https://github.com/tahaarrr/macrographique} and permanently archived on Zenodo (\href{https://doi.org/10.5281/zenodo.25849059}{\texttt{DOI: 10.5281/zenodo.25849059}}). Proprietary client, supplier, heat, coil, pipe, and consumable lot identifiers were removed from all shared records.
 
-\bibliographystyle{unsrt}
+\bibliographystyle{unsrturl}
 \bibliography{references}
 
 \end{document}
