@@ -3,7 +3,7 @@
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
 \usepackage[english]{babel}
-\usepackage[margin=2.2cm]{geometry}
+\usepackage[margin=2.15cm]{geometry}
 \usepackage{microtype}
 \usepackage{amsmath,amssymb}
 \usepackage{graphicx}
@@ -14,13 +14,25 @@
 \usepackage{subcaption}
 \usepackage[table]{xcolor}
 \usepackage{enumitem}
+\usepackage{listings}
 \usepackage[colorlinks=true,linkcolor=blue!55!black,citecolor=blue!55!black,urlcolor=blue!60!black]{hyperref}
 
 \definecolor{navy}{HTML}{0F2C59}
 \definecolor{slate}{HTML}{475569}
 \definecolor{softbg}{HTML}{F8FAFC}
-\definecolor{softblue}{HTML}{EFF6FF}
+\definecolor{codebg}{HTML}{F1F5F9}
 \definecolor{linegray}{HTML}{CBD5E1}
+
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  backgroundcolor=\color{codebg},
+  frame=single,
+  rulecolor=\color{linegray},
+  breaklines=true,
+  columns=fullflexible,
+  aboveskip=6pt,
+  belowskip=6pt
+}
 
 \graphicspath{{figures/}}
 
@@ -38,12 +50,12 @@
 \maketitle
 
 \begin{abstract}
-Macrographic examination of welded cross-sections is a routine, mandatory safeguard in the production and qualification of submerged arc welded (SAW) line pipes under API Specification 5L and ISO 15614-1. In many industrial laboratories, however, day-to-day evaluation still depends on disconnected steps: capturing a micrograph, measuring distances on a printout or in a general-purpose drawing tool, recalculating penetration and misalignment by hand, and re-typing the numbers into office templates. Beyond slowing down test reporting, this workflow breaks geometric traceability and can conceal subtle defects such as crown concavity, specimen tilt bias, or misaligned passes with limited real overlap. Here we present \textbf{Macrographique}, an offline-first, cross-platform software tool (Windows, Android, and Web) developed directly within a mechanical testing laboratory to unify vector-based weld macrographic metrology, automated compliance checking, and auditable test-report generation. The software calibrates micrographs against caliper-measured wall thickness in a tilt-compensated orthonormal frame aligned with the plate surface, models both external and internal weld beads using persistent cubic B\'ezier curves, and stores raw micrographs separately from serialized geometry in a local SQLite database. From a single pure calculation engine (\texttt{WeldGeometryService}), it computes signed primary dimensions, real 2D bead overlap area, misalignment ($M_1$--$M_2$), graphical radial offset (Hi-Lo) and undercut depth, cross-sectional areas, apparent dilution, weld toe angles, aspect ratio ($L/P$), optical resolution ($\mathrm{mm/px}$), and EN 1011-1 linear heat input. Automated compliance checks cover API Specification 5L (46th Edition, 2018), while an anonymized CSV exporter bridges routine inspection with reproducible scientific analysis. The engine is validated by 16 automated unit tests---including exact rotation invariance at $+12^\circ$ on a non-square image---and illustrated on a real API 5L PSL2 X70M helical submerged arc weld (SAWH) coupled with a 16-point Zwick/Roell HV10 hardness traverse.
+Cross-sectional macrographic examination is a mandatory quality-control check in the manufacture and qualification of submerged arc welded (SAW) line pipes under API Specification 5L and ISO 15614-1. In many mechanical testing laboratories, however, day-to-day evaluation still relies on fragmented steps: capturing a micrograph, measuring distances on a printout or inside a general-purpose drawing tool, recalculating penetration and misalignment by hand, and re-typing the figures into office templates. Beyond consuming inspection time, this workflow breaks geometric traceability and can conceal subtle defects such as crown concavity, specimen tilt bias, or misaligned passes with limited real overlap. We present \textbf{Macrographique}, an MIT-licensed, offline-first, cross-platform software tool (Windows, Android, and Web) engineered inside an industrial mechanical testing laboratory to unify vector-based weld macrographic metrology, API Specification 5L (46th Edition, 2018) calculation and compliance checking, and auditable test-report generation. Unaltered micrographs are calibrated isotropically against caliper-measured wall thickness inside a tilt-compensated orthonormal frame aligned with the plate surface tangent. Both external and internal weld beads are modeled with persistent cubic B\'ezier curves stored separately from the source image in a local SQLite database. A single pure calculation engine (\texttt{WeldGeometryService}) derives signed primary dimensions, real 2D overlap area, API~5L Fig.~4d misalignment ($M_1$--$M_2$), graphical radial offset (Hi-Lo, Fig.~4b items~1 and~4), undercut depth (\S~9.10.2), cross-sectional areas, apparent dilution, weld toe angles, aspect ratio ($L/P$), optical resolution ($\mathrm{mm/px}$), and EN~1011-1 linear heat input. Automated compliance checks apply exact API~5L tables against specified nominal wall thickness~$t$, while an anonymized CSV exporter bridges routine inspection with reproducible research. The engine passes static analysis with zero issues and is verified by 16 automated unit tests---including exact rotation invariance at $+12^\circ$ on a non-square image---and demonstrated through a step-by-step worked calculation on a real anonymized API~5L PSL2 X70M helical submerged arc weld (SAWH).
 \end{abstract}
 
-\noindent\textbf{Keywords:} weld macrography; API Specification 5L; cubic B\'ezier metrology; submerged arc welding; digital inspection; ISO/IEC 17025; open-source software.
+\noindent\textbf{Keywords:} weld macrography; API Specification 5L; cubic B\'ezier metrology; submerged arc welding; digital inspection; ISO/IEC 17025; open-source engineering software.
 
-\vspace{0.8em}
+\vspace{0.7em}
 
 \section*{Code Metadata}
 \begin{table}[H]
@@ -57,7 +69,7 @@ Permanent link to repository & \url{https://github.com/tahaarrr/macrographique} 
 Live web demonstration (PWA) & \url{https://tahaarrr.github.io/macrographique/} \\
 Legal code license & MIT License \\
 Code versioning system & Git \\
-Languages, frameworks \& storage & Dart / Flutter (Windows, Android, Web), SQLite; Python (\texttt{research/} pipeline) \\
+Languages, frameworks \& storage & Dart / Flutter (Windows, Android, Web), SQLite; Python (\texttt{research/} analysis scripts) \\
 Runtime / build requirements & Flutter SDK $\ge 3.x$ (Dart $\ge 3.0.0$); Python $\ge 3.10$ (\texttt{numpy}, \texttt{pandas}, \texttt{matplotlib}, \texttt{scipy}) \\
 Support \& contact email & \href{mailto:ayati.tahar@gmail.com}{\texttt{ayati.tahar@gmail.com}} \\
 \bottomrule
@@ -66,49 +78,71 @@ Support \& contact email & \href{mailto:ayati.tahar@gmail.com}{\texttt{ayati.tah
 
 \section{Motivation and Significance}
 
-Anyone who has worked in a mechanical testing laboratory for welded line pipe knows how quickly a seemingly simple macrographic examination can become repetitive and error-prone. Under \textbf{API Specification 5L} (46th Edition, 2018) \cite{API5L2018} and \textbf{ISO 15614-1} \cite{ISO15614_1}, submerged arc welded (SAW) and combined-welding (COW) pipes require routine cross-sectional macrography to verify bead alignment, fusion continuity, and dimensional tolerances at least once per operating shift and whenever pipe size changes (Tables 17 and 18, Item 19; \S~10.2.5).
+Anyone who works in a mechanical testing laboratory for welded steel pipe quickly notices a gap between how strict welding standards are and how informal the tools used to check them often remain. Under \textbf{API Specification 5L} (46th Edition, April 2018, including Errata~1) \cite{API5L2018} and \textbf{ISO~15614-1} \cite{ISO15614_1}, submerged arc welded (SAW) and combined-welding (COW) line pipes require macrographic examination of the weld seam at least once per operating shift and whenever specified pipe size changes (Tables~17 and~18, Item~19; \S~10.2.5).
 
-Yet in practice, many laboratories still rely on a fragmented chain of tools: a photograph is captured from the etched specimen, scaled manually or in a general-purpose application such as \textbf{ImageJ} \cite{Schneider2012ImageJ} or CAD software, checked with a hand calculator for percentage penetration and misalignment, and finally typed into a Word or Excel test-report template. Four practical problems arise repeatedly from this workflow:
+Yet in routine production and qualification laboratories, macrographic measurement frequently follows a piecemeal workflow: capture a photo, scale it manually on a printed sheet or inside a generic image viewer such as \textbf{ImageJ} \cite{Schneider2012ImageJ} or CAD software, compute percentage penetration and misalignment on a pocket calculator, and re-type each number into a Word or Excel test report. Four recurring problems motivated the creation of \textbf{Macrographique} at the Mechanical Testing Laboratory of \textbf{ALTUMET}:
 
-\begin{enumerate}[leftmargin=1.4em,itemsep=3pt]
-    \item \textbf{Loss of traceability:} Once a PDF report is issued, the exact positions of the reference lines, bead toes, and fusion boundaries are rarely saved. Months later, during an internal or third-party \textbf{ISO/IEC 17025} \cite{ISO17025} audit, no one can verify how a given value was measured.
-    \item \textbf{Transcription and calibration errors:} Re-typing measured numbers between software packages introduces avoidable mistakes. Hardcoding printed magnification factors across different report layouts can similarly distort manual rule checks on paper.
-    \item \textbf{Blind spots in simplified scalar formulas:} Taking absolute values of reinforcement height hides concave crowns or underfill; clamping vertical interpenetration $\Delta_{\mathrm{vert}} = (p_{\mathrm{ext}} + p_{\mathrm{int}} - t)$ to zero hides unfused central ligaments; and ignoring plate inclination ($\theta \neq 0^\circ$) introduces systematic projection bias in both thickness calibration and misalignment measurements.
-    \item \textbf{Industrial confidentiality:} Client identifiers, heat numbers, coil numbers, and welding procedure parameters cannot simply be uploaded to public cloud services. Testing tools used on the shop floor need to operate reliably offline.
+\begin{enumerate}[leftmargin=1.4em,itemsep=2pt]
+    \item \textbf{Broken audit traceability:} Once a PDF report is signed, the exact coordinates of the operator's reference lines and bead contours disappear. During an \textbf{ISO/IEC 17025} \cite{ISO17025} audit, reproducing or verifying a questionable reading becomes difficult.
+    \item \textbf{Transcription and scaling errors:} Moving values manually between drawing tools, calculators, and report templates invites copy mistakes. Hardcoding a single printed magnification factor across multi-column PDF layouts also causes paper-ruler discrepancies.
+    \item \textbf{Hidden defects in simplified calculations:} Using absolute values for reinforcement height disguises concave crowns or underfill; clamping vertical interpenetration $\Delta_{\mathrm{vert}} = (p_{\mathrm{ext}} + p_{\mathrm{int}} - t)$ to zero conceals unfused central ligaments; and ignoring slight specimen tilt ($\theta \neq 0^\circ$) systematically biases thickness scaling, penetration depth, and misalignment projections.
+    \item \textbf{Confidentiality and offline needs:} Industrial test records carry proprietary client names, heat numbers, coil numbers, and welding procedure details that cannot be uploaded to external cloud services. A shop-floor tool has to run completely locally.
 \end{enumerate}
 
-\textbf{Macrographique} was built directly in response to these field constraints at the Mechanical Testing Laboratory of \textbf{ALTUMET}. Rather than proposing a general-purpose image editor, it focuses specifically on the real geometry of welded joints, keeping raw micrographs intact, representing weld contours mathematically with persistent cubic B\'ezier curves, checking API 5L acceptance rules transparently, and exporting clean anonymized datasets ready for research papers.
+Table~\ref{tab:comparison} summarizes how \textbf{Macrographique} compares to conventional laboratory practices.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Comparison between conventional macrographic workflows and \textbf{Macrographique}.}
+\label{tab:comparison}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{0.26\textwidth} p{0.21\textwidth} p{0.23\textwidth} X}
+\toprule
+Capability & Manual (Ruler / Print) & Generic (ImageJ / CAD) & \textbf{Macrographique} \\
+\midrule
+Offline local data sovereignty & Yes & Yes & Yes (local SQLite, zero cloud) \\
+Weld-specific cubic B\'ezier beads & No & Manual polylines & Built-in EXT/INT cap \& fusion curves \\
+Tilt-compensated frame ($\theta$) & Manual alignment & Manual image rotation & Live $(\mathbf{u},\mathbf{v})$ projection (\texttt{epTiltDeg}) \\
+API 5L \S~9.13 / Fig.~4d ($M_1$--$M_2$) & Approximate manual & Manual construction & Automatic refined intersection \\
+API 5L \S~9.13.1 Hi-Lo \& \S~9.10.2 & Separate gauge/manual & Manual distance & Dedicated \texttt{G1/D1}, \texttt{G4/D4}, \texttt{S/F} handles \\
+Automatic API 5L verdict & Manual table lookup & None & Built-in Tables~14, 16, J.5, N.5, \S~9.10.2 \\
+Signed defects \& 2D overlap $A_\cap$ & No & Rare / manual script & Automatic real-time alerts \\
+Persistent geometry for audits & No & Separate project file & Raw photo + JSON~v2 stored together \\
+Direct PDF PV + anon.\ CSV export & Manual re-typing & Manual export & One-click PDF PV \& RFC~4180 CSV \\
+\bottomrule
+\end{tabularx}
+\end{table}
 
 \section{Software Description}
 
-\subsection{Architecture and Offline-First Design}
+\subsection{Architecture and Offline-First Workflow}
 
-Macrographique is implemented in \textbf{Dart/Flutter}, targeting \textbf{Windows 64-bit desktop}, \textbf{Android tablets/smartphones}, and \textbf{Web (PWA)} from a single codebase. All project records, client profiles, test reports, raw images, annotated outputs, and serialized geometric handles are stored locally in \textbf{SQLite}, requiring no internet connection during inspection. Figure~\ref{fig:architecture} summarizes the modular data flow separating interactive UI code from pure metrological calculations.
+Macrographique is written in \textbf{Dart/Flutter} and compiles from a single codebase to \textbf{Windows 64-bit desktop}, \textbf{Android tablets/smartphones}, and \textbf{Web (PWA)}. All records, client profiles, test reports, raw micrographs, annotated outputs, and serialized geometric handles live inside a local \textbf{SQLite} database. Figure~\ref{fig:architecture} illustrates the modular architecture isolating UI interaction from pure mathematical computation.
 
 \begin{figure}[H]
     \centering
     \includegraphics[width=0.98\textwidth]{fig_architecture.pdf}
-    \caption{Modular offline-first architecture of \textbf{Macrographique}. Unaltered raw micrographs and JSON v2 vector handles are persisted separately in local SQLite, while all calculations flow through the pure Dart engine \texttt{WeldGeometryService}.}
+    \caption{Modular offline-first architecture of \textbf{Macrographique}. Unaltered raw micrographs and JSON~v2 geometric handles are stored separately in SQLite while every measurement flows through the pure engine \texttt{WeldGeometryService}.}
     \label{fig:architecture}
 \end{figure}
 
-The core codebase is organized into five cohesive components:
+The software is structured into five focused modules:
 \begin{itemize}[leftmargin=1.4em,itemsep=2pt]
-    \item \texttt{lib/services/weld\_geometry\_service.dart}: Side-effect-free calculation engine containing tilt-compensated calibration, cubic B\'ezier evaluation and intersection refinement, derived metallurgical metrics, ISO 17025 reliability self-checks, and the API 5L compliance evaluator.
-    \item \texttt{lib/screens/photo\_measure\_screen.dart}: Interactive measuring workstation featuring a live zoom magnifier, image enhancement filters (contrast, pseudo-radiographic macro, negative), draggable B\'ezier control handles, a thickness-line tilt slider (\texttt{epTiltDeg}), a dedicated \emph{Hi-Lo / Undercut} mode, real-time warning badges, and annotated PNG export.
-    \item \texttt{lib/services/scientific\_export\_service.dart}: RFC~4180 CSV exporter producing dot-decimal floating-point datasets (one row per specimen) with UTF-8 BOM compatibility, optional client/PV anonymization (\texttt{CLIENT\_01}, \texttt{PV\_001}), and retroactive recomputation from legacy \texttt{v1} geometry records.
-    \item \texttt{lib/db/database\_helper.dart} \& \texttt{lib/services/backup\_service.dart}: Local SQLite persistence preserving \texttt{rawPhotoPath} separately from annotated images, paired with portable JSON backup and restore (including images and settings).
-    \item \texttt{research/analyze\_macrographique.py}: Companion Python pipeline (\texttt{numpy}, \texttt{pandas}, \texttt{matplotlib}, \texttt{scipy}) generating descriptive statistics (CSV and \LaTeX{}), Bland--Altman validation plots \cite{BlandAltman1986}, ANOVA-based crossed Gauge R\&R tables, heat-input regressions, and 3-line HV10 hardness profiles.
+    \item \texttt{lib/services/weld\_geometry\_service.dart}: Pure, side-effect-free calculation engine implementing tilt-compensated calibration, cubic B\'ezier evaluation and intersection refinement, derived metallurgical indicators, ISO~17025 reliability self-checks, and the API~5L compliance evaluator.
+    \item \texttt{lib/screens/photo\_measure\_screen.dart}: Interactive measuring workstation featuring a live zoom magnifier, image enhancement filters (contrast, pseudo-radiographic macro, negative), draggable B\'ezier handles, a thickness-line tilt slider (\texttt{epTiltDeg}), a dedicated \emph{Hi-Lo / Caniveaux} mode, real-time warning badges, and annotated PNG export.
+    \item \texttt{lib/services/scientific\_export\_service.dart}: RFC~4180 CSV exporter producing dot-decimal numeric rows (one row per specimen) with UTF-8 BOM compatibility, optional client/PV anonymization (\texttt{CLIENT\_01}, \texttt{PV\_001}), and retroactive recomputation from legacy \texttt{v1} geometry records.
+    \item \texttt{lib/db/database\_helper.dart} \& \texttt{lib/services/backup\_service.dart}: Local SQLite persistence preserving unaltered source images (\texttt{rawPhotoPath}) separately from annotated renders (\texttt{photoPath}), paired with portable JSON backup/restore including embedded images and settings.
+    \item \texttt{lib/services/pdf\_service*.dart}: Standardized A4 PDF report generation supporting both external client-service and internal production-control templates, dynamic column layouts (2 or 4 photos per row), and customizable signature blocks.
 \end{itemize}
 
-\subsection{Interactive Workstation}
+\subsection{Interactive Workstation and Audit Traceability}
 
-Figure~\ref{fig:workstation} shows the actual measurement workstation running on a real etched SAW macrograph, while Figure~\ref{fig:raw_vs_traced} contrasts the unaltered raw micrograph against the persistent cubic B\'ezier overlay used to extract all dimensions.
+Figure~\ref{fig:workstation} presents the real desktop workstation analyzing an etched SAW weld cross-section, while Figure~\ref{fig:raw_vs_traced} contrasts the unaltered raw specimen image against the stored cubic B\'ezier overlay.
 
 \begin{figure}[H]
     \centering
     \includegraphics[width=0.96\textwidth]{fig_workstation.jpg}
-    \caption{The \textbf{Macrographique} measurement workstation (\texttt{PhotoMeasureScreen}) displaying real-time calibrated thickness lines (amber), external (cyan) and internal (orange) cubic B\'ezier weld contours, API 5L misalignment $M_1$--$M_2$ (magenta), and live calculated fields.}
+    \caption{The \textbf{Macrographique} measuring workstation (\texttt{PhotoMeasureScreen}) displaying calibrated thickness lines (amber), external (cyan) and internal (orange) cubic B\'ezier weld contours, API~5L misalignment $M_1$--$M_2$ (magenta), and live calculated fields.}
     \label{fig:workstation}
 \end{figure}
 
@@ -117,198 +151,233 @@ Figure~\ref{fig:workstation} shows the actual measurement workstation running on
     \begin{subfigure}[b]{0.485\textwidth}
         \centering
         \includegraphics[width=\textwidth]{fig_macro_raw.png}
-        \caption{Raw etched micrograph (\texttt{rawPhotoPath}).}
+        \caption{Unaltered raw etched micrograph (\texttt{rawPhotoPath}).}
     \end{subfigure}
     \hfill
     \begin{subfigure}[b]{0.485\textwidth}
         \centering
         \includegraphics[width=\textwidth]{fig_macro_traced.png}
-        \caption{Vector overlay with fusion intersections and $M_1$--$M_2$.}
+        \caption{Cubic B\'ezier overlay with $M_1$--$M_2$ intersections.}
     \end{subfigure}
-    \caption{Strict separation between the unaltered source image and its persistent vector geometry in local SQLite storage, preserving auditability under ISO/IEC 17025.}
+    \caption{Separation of the unaltered raw micrograph and its persistent vector geometry in local SQLite storage, allowing any measurement to be re-opened, inspected, and audited later.}
     \label{fig:raw_vs_traced}
 \end{figure}
 
-\subsection{Tilt-Compensated Metrology Engine (\texttt{WeldGeometryService})}
+\subsection{Mathematical Model and Core Equations (\texttt{WeldGeometryService})}
 
-A schematic overview of the mathematical model implemented in \texttt{WeldGeometryService} is presented in Figure~\ref{fig:geom_model}.
+Figure~\ref{fig:geom_model} summarizes the coordinate system and geometric quantities computed in a single deterministic pass.
 
 \begin{figure}[H]
     \centering
     \includegraphics[width=0.90\textwidth]{fig_geometry_model.pdf}
-    \caption{Tilt-compensated local orthonormal frame $(\mathbf{u},\mathbf{v})$ rotated by angle $\theta$ (\texttt{epTiltDeg}), illustrating external/internal cubic B\'ezier beads, caliper thickness calibration ($E_{\mathrm{r\acute{e}el}}$), API 5L Fig.~4b radial offset (Hi-Lo~1), Fig.~4d misalignment ($d = |u_{M_1}-u_{M_2}|$), real 2D overlap area ($A_\cap$), and weld toe angle ($\theta_{\mathrm{toe}}$).}
+    \caption{Tilt-compensated local orthonormal frame $(\mathbf{u},\mathbf{v})$ rotated by angle $\theta$ (\texttt{epTiltDeg}), illustrating external and internal cubic B\'ezier beads, caliper thickness calibration ($E_{\mathrm{r\acute{e}el}}$), API~5L Fig.~4b radial offset (Hi-Lo~1), Fig.~4d misalignment ($d = |u_{M_1}-u_{M_2}|$), real 2D overlap area ($A_\cap$), and weld toe angle ($\theta_{\mathrm{toe}}$).}
     \label{fig:geom_model}
 \end{figure}
 
-\subsubsection{Orthonormal Calibration and Optical Resolution}
-Let $(P_{\mathrm{top}}, P_{\mathrm{bot}})$ denote the two thickness reference handles in normalized image coordinates $[0,1]^2$, $\alpha = W_{\mathrm{px}}/H_{\mathrm{px}}$ the image aspect ratio, $\theta$ the operator-adjusted tilt angle (\texttt{epTiltDeg}, adjustable from $-20^\circ$ to $+20^\circ$ in $0.1^\circ$ increments), and $E_{\mathrm{r\acute{e}el}}$ (mm) the real wall thickness measured with a digital caliper. Every handle is mapped into the rotated orthonormal physical frame $(\mathbf{u}, \mathbf{v})$ centered at $P_{\mathrm{top}}$:
+\subsubsection{Tilt-Compensated Orthonormal Calibration}
+Given thickness handles $(P_{\mathrm{top}}, P_{\mathrm{bot}})$ in normalized coordinates $[0,1]^2$, image aspect ratio $\alpha = W_{\mathrm{px}}/H_{\mathrm{px}}$, operator-set tilt angle $\theta$ (\texttt{epTiltDeg}, range $-20^\circ$ to $+20^\circ$ with $0.1^\circ$ slider and $\pm 0.5^\circ$ fine-adjust buttons), and caliper-measured real wall thickness $E_{\mathrm{r\acute{e}el}}$ (mm), every control point is transformed into the rotated local orthonormal physical frame $(\mathbf{u},\mathbf{v})$ centered on $P_{\mathrm{top}}$:
 \begin{equation}
 \begin{bmatrix} u \\ v \end{bmatrix}
 =
 \begin{bmatrix} \cos\theta & \sin\theta \\ -\sin\theta & \cos\theta \end{bmatrix}
 \begin{bmatrix} \alpha\,(x - x_{\mathrm{top}}) \\ y - y_{\mathrm{top}} \end{bmatrix}.
 \end{equation}
-In this frame, $\mathbf{u}$ aligns with the plate surface tangent and $\mathbf{v}$ aligns with the through-thickness normal. The isotropic scale factor (in mm per unit length) is then:
+When $\theta = 0^\circ$, the transform reduces identically to standard horizontal coordinates scaled by $\alpha$. In the local frame, $\mathbf{u}$ follows the plate surface tangent and $\mathbf{v}$ points along the through-thickness normal, giving an isotropic scale factor:
 \begin{equation}
-S = \frac{E_{\mathrm{r\acute{e}el}}}{\lvert v_{\mathrm{bot}} - v_{\mathrm{top}} \rvert}.
+S = \frac{E_{\mathrm{r\acute{e}el}}}{\lvert v_{\mathrm{bot}} - v_{\mathrm{top}} \rvert} \qquad [\mathrm{mm / unit}].
 \end{equation}
-If $E_{\mathrm{r\acute{e}el}}$ is empty, non-numeric, or $\le 0$, the engine deliberately refuses to substitute a default thickness and sets \texttt{isValidEpReel = false}. When image pixel dimensions $(W_{\mathrm{px}}, H_{\mathrm{px}})$ are known, true spatial optical resolution and single-pixel discretization uncertainty are reported as:
+Rather than silently substituting a hardcoded fallback when $E_{\mathrm{r\acute{e}el}}$ is empty, non-numeric, or $\le 0$, the parser returns \texttt{null} and flags calibration as invalid (\texttt{isValidEpReel = false}). When pixel dimensions $(W_{\mathrm{px}}, H_{\mathrm{px}})$ are loaded, the software reports true optical spatial resolution and discretization uncertainty rather than conflating displayed decimals with physical accuracy:
 \begin{equation}
-r_x = \frac{S \cdot \alpha}{W_{\mathrm{px}}}, \qquad r_y = \frac{S}{H_{\mathrm{px}}}, \qquad u_{\mathrm{1px}} = \max(r_x, r_y).
+r_x = \frac{S\cdot\alpha}{W_{\mathrm{px}}}, \qquad r_y = \frac{S}{H_{\mathrm{px}}}, \qquad u_{\mathrm{1px}} = \max(r_x, r_y), \qquad u_{\mathrm{2px}} = 2\,u_{\mathrm{1px}}.
 \end{equation}
-Printed magnification on the generated A4 PDF report is computed dynamically from the actual layout column width ($262.04\,\mathrm{pt}$ for 2~photos/row; $127.0\,\mathrm{pt}$ for 4~photos/row), avoiding magnification drift when report templates change.
+Similarly, printed paper magnification $G$ is derived from the actual PDF column width ($262.04\,\mathrm{pt}$ for 2~photos/row and $127.0\,\mathrm{pt}$ for 4~photos/row) so that paper-ruler verification remains consistent across report layouts.
 
-\subsubsection{Cubic B\'ezier Contours and Refined Intersections}
-Both external and internal beads are modeled by four cubic B\'ezier segments (left and right penetration flanks, left and right cap flanks):
+\subsubsection{Cubic B\'ezier Contours and Sub-Pixel Intersections}
+Each bead (EXT and INT) consists of four cubic B\'ezier segments (left/right penetration flanks and left/right cap flanks):
 \begin{equation}
 \mathbf{B}(u) = (1-u)^3\mathbf{P}_0 + 3(1-u)^2 u\mathbf{P}_1 + 3(1-u)u^2\mathbf{P}_2 + u^3\mathbf{P}_3, \qquad u \in [0,1].
 \end{equation}
-Fusion-line intersections between the external and internal passes are found via a global $64 \times 64$ coarse scan followed by \textbf{three local zoom-refinement passes} (each shrinking the parameter window by $0.25\times$) to reach sub-pixel accuracy. Horizontal chord midpoints $M_1$ and $M_2$ at the upper and lower intersection ordinates yield the API 5L Fig.~4d misalignment distance measured perpendicular to the surface tangent:
-\begin{equation}
-d = \lvert u_{M_1} - u_{M_2} \rvert \cdot S.
-\end{equation}
+Left and right intersections between the external and internal fusion boundaries are computed using a coarse $64 \times 64$ global scan followed by \textbf{three local zoom-refinement passes} (shrinking the parameter window by $0.25\times$ per pass). Evaluating the horizontal bead endpoints $(u_L, u_R)$ along $\mathbf{u}$ at the upper and lower intersection ordinates $(v_{\mathrm{ext}}^{*}, v_{\mathrm{int}}^{*})$ yields midpoints $M_1$ and $M_2$ directly matching the geometric construction of API~5L Figure~4d.
 
-\subsubsection{Signed Defect Metrics and Zero-Click Metallurgical Indicators}
-Keeping signs instead of absolute values prevents the software from hiding defects:
+\subsubsection{Zero-Click Process and Metallurgical Indicators}
+Because the full cubic B\'ezier boundary is already available, \texttt{WeldGeometryService} extracts additional physically meaningful quantities at zero extra operator effort:
 \begin{itemize}[leftmargin=1.4em,itemsep=2pt]
-    \item \textbf{Signed reinforcement heights:} $s_{\mathrm{ext}} = (v_{\mathrm{top}} - v_{\mathrm{cap,ext}})S$ and $s_{\mathrm{int}} = (v_{\mathrm{cap,int}} - v_{\mathrm{bot}})S$. Values $<0$ trigger concavity/underfill alerts (\S~9.13.2.2~a).
-    \item \textbf{Signed vertical interpenetration:} $\Delta_{\mathrm{vert}} = (p_{\mathrm{ext}} + p_{\mathrm{int}}) - E_{\mathrm{r\acute{e}el}}$, where negative values quantify an unfused central ligament.
-    \item \textbf{Real 2D overlap area ($A_\cap$, $\mathrm{mm}^2$):} Integrated numerically across 160 vertical slices within the shared $\mathbf{u}$-span of the EXT and INT fusion contours, flagging the critical condition $\Delta_{\mathrm{vert}} > 0$ yet $A_\cap \approx 0$ caused by severe misalignment.
-    \item \textbf{Cross-sectional areas ($\mathrm{mm}^2$):} Evaluated by Green's theorem (shoelace formula) over densely sampled B\'ezier polygons for cap ($A_{\mathrm{cap}}$), fused penetration ($A_{\mathrm{pen}}$), and total weld metal ($A_{\mathrm{total}}$).
+    \item \textbf{Signed reinforcement and penetration:} Retaining signs allows negative reinforcement ($s < 0$) to flag concavity/underfill and negative interpenetration ($\Delta_{\mathrm{vert}} < 0$) to quantify an unfused central ligament.
+    \item \textbf{Real 2D overlap area ($A_\cap$, $\mathrm{mm}^2$) and max overlap depth:} Computed by vertical scanline integration (160 slices) across the shared $\mathbf{u}$-span of the EXT and INT fusion contours, detecting the critical case $\Delta_{\mathrm{vert}} > 0$ yet $A_\cap \approx 0$ caused by severe misalignment.
+    \item \textbf{Cross-sectional areas ($\mathrm{mm}^2$):} Green's theorem (shoelace formula) over densely sampled B\'ezier polygons for cap ($A_{\mathrm{cap}}$), fused penetration ($A_{\mathrm{pen}}$), and total weld metal ($A_{\mathrm{total}}$):
+    \begin{equation}
+    A = \frac{1}{2}\left\lvert \sum_{i}(u_i v_{i+1} - u_{i+1} v_i) \right\rvert S^2.
+    \end{equation}
     \item \textbf{Apparent cross-sectional dilution (\%):} $D = 100 \cdot A_{\mathrm{pen}} / (A_{\mathrm{pen}} + A_{\mathrm{cap}})$.
-    \item \textbf{Weld toe angles ($^\circ$):} Computed at all four toes from the exact B\'ezier derivative $\mathbf{B}'(0.01)$ transformed into physical mm space: $\theta_{\mathrm{toe}} = \arctan\!\left(\lvert B'_v \rvert / \lvert B'_u \rvert\right)$.
-    \item \textbf{Aspect ratio and symmetry:} $L/P$ (width-to-depth ratio, relevant to solidification cracking susceptibility) and signed crown offset from the midpoint of the bead toes.
-    \item \textbf{Radial offset (Hi-Lo) and undercut:} Optional labeled handle pairs (\texttt{G1/D1}, \texttt{G4/D4}, and \texttt{S/F}) in a dedicated \emph{Hi-Lo / Caniveaux} mode, initialized identically to $0.00\,\mathrm{mm}$ so no artificial defect is ever created prior to operator placement.
-    \item \textbf{EN 1011-1 linear heat input ($\mathrm{kJ/mm}$) \cite{EN1011_1}:} For welding travel speed $v$ entered in $\mathrm{m/min}$:
+    \item \textbf{Weld toe angles ($^\circ$):} Calculated at all four toes from the exact B\'ezier tangent $\mathbf{B}'(0.01)$ relative to the plate tangent $\mathbf{u}$ ($\theta_{\mathrm{toe}} = \arctan(|B'_v| / |B'_u|)$), relevant to notch severity and fatigue under ISO~5817 \cite{ISO5817}.
+    \item \textbf{Aspect ratio and crown symmetry:} Width-to-depth ratio $L/P$ (solidification cracking sensitivity indicator) and signed crown offset from the toe midpoint.
+    \item \textbf{EN 1011-1 linear heat input ($\mathrm{kJ/mm}$) \cite{EN1011_1}:} For travel speed $v$ in $\mathrm{m/min}$:
     \begin{equation}
     Q = k \cdot \frac{U \cdot I \cdot 60}{v \cdot 10^6} = k \cdot 6\times 10^{-5}\cdot\frac{U \cdot I}{v},
     \end{equation}
     with thermal efficiency $k = 1.0$ (SAW), $0.8$ (MIG/MAG/MMA), and $0.6$ (TIG).
 \end{itemize}
 
-\subsection{Automated API Specification 5L Compliance Evaluation}
+\section{Detailed Calculation Rules According to API Specification 5L (46th Edition)}
 
-The evaluator \texttt{evaluateApi5lCompliance()} checks measured weld geometry strictly against \textbf{API Specification 5L, 46th Edition (April 2018, incl.\ Errata~1)} \cite{API5L2018} using the \textbf{specified (nominal) wall thickness $t$} (explicitly warning if $E_{\mathrm{r\acute{e}el}}$ is used as fallback). Table~\ref{tab:api5l} summarizes the implemented clauses and selectable profiles (\emph{Standard}, \emph{Annex~J}, \emph{Annex~N}, and \emph{Pipe End}).
+A frequent source of error in custom inspection spreadsheets is mixing nominal and actual thickness or citing obsolete clause numbers. Table~\ref{tab:api5l} documents the exact clauses and formulas implemented in \texttt{WeldGeometryService.evaluateApi5lCompliance()} directly from \textbf{API Specification 5L, 46th Edition (April 2018, incl.\ Errata~1)} \cite{API5L2018}. Crucially, acceptance limits are evaluated against the \textbf{specified (nominal) wall thickness $t$} (\texttt{epNominale}); if omitted, the software falls back to $E_{\mathrm{r\acute{e}el}}$ only while explicitly flagging \texttt{usedNominalThickness = false}.
 
 \begin{table}[H]
 \centering
 \small
-\caption{API Specification 5L (46th Ed., 2018) weld-seam compliance rules implemented in \texttt{WeldGeometryService}.}
+\renewcommand{\arraystretch}{1.2}
+\caption{Exact API Specification 5L (46th Ed., 2018) clauses, formulas, and thresholds implemented in \textbf{Macrographique} for SAW and COW welded pipe.}
 \label{tab:api5l}
-\begin{tabularx}{\textwidth}{>{\bfseries}p{0.25\textwidth} p{0.27\textwidth} X}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{0.23\textwidth} p{0.24\textwidth} X}
 \toprule
-Parameter & API 5L Clause & Acceptance Threshold \\
+Criterion & Clause / Reference & Formula \& Acceptance Limit (using specified $t$) \\
 \midrule
-External / internal bead height (body) & \S~9.13.2.2 a), c), d); Table~16; Fig.~4b & $s \ge 0$; for $t \le 13.0\,\mathrm{mm}$: INT/EXT $\le 3.5\,\mathrm{mm}$; for $t > 13.0\,\mathrm{mm}$: INT $\le 3.5\,\mathrm{mm}$, EXT $\le 4.5\,\mathrm{mm}$ \\
-Bead height (pipe ends, ground) & \S~9.13.2.2 c), e) & $s \ge 0$; INT ($\ge 100\,\mathrm{mm}$ from end) $\le 0.5\,\mathrm{mm}$; EXT (if agreed, $\ge 150\,\mathrm{mm}$) $\le 0.5\,\mathrm{mm}$ \\
-Weld bead misalignment & \S~9.13.3; Fig.~4d & For $t \le 20.0\,\mathrm{mm}$: $\le 3.0\,\mathrm{mm}$; for $t > 20.0\,\mathrm{mm}$: $\le 4.0\,\mathrm{mm}$ (with complete fusion/penetration verified by NDI) \\
-Fusion / 2D overlap & \S~9.13.3; \S~10.2.5 & Positive geometric overlap ($A_\cap > 0$ and $\Delta_{\mathrm{vert}} > 0$) \\
-Radial offset (Hi-Lo) & \S~9.13.1; Tables~14, J.5, N.5; Fig.~4b (rep.~1 \& 4) & Standard: $\le 1.5$ ($t \le 15$), $0.1t$ ($15<t\le 25$), $2.5\,\mathrm{mm}$ ($t>25$); Annex~J/N: $\le 1.3$ ($t \le 13$), $0.1t$ ($13<t\le 20$), $2.0\,\mathrm{mm}$ ($t>20$) \\
-Undercuts & \S~9.10.2 & $\le 0.4\,\mathrm{mm}$: pass; $0.4$--$0.8\,\mathrm{mm}$ and $\le 0.1t$: conditional; $>0.8\,\mathrm{mm}$: defect \\
+External / internal bead height (pipe body) & \S~9.13.2.2 a), c), d); Table~16; Fig.~4b (2, 3) &
+$s_{\mathrm{ext}} = (v_{\mathrm{top}} - v_{\mathrm{cap,ext}})S \ge 0$, $s_{\mathrm{int}} = (v_{\mathrm{cap,int}} - v_{\mathrm{bot}})S \ge 0$.\newline
+$t \le 13.0\,\mathrm{mm}$: INT $\le 3.5\,\mathrm{mm}$, EXT $\le 3.5\,\mathrm{mm}$.\newline
+$t > 13.0\,\mathrm{mm}$: INT $\le 3.5\,\mathrm{mm}$, EXT $\le 4.5\,\mathrm{mm}$. \\
+
+Bead height at pipe ends (ground) & \S~9.13.2.2 c), e) &
+INT ($\ge 100\,\mathrm{mm}$ from each end): $0 \le s_{\mathrm{int}} \le 0.5\,\mathrm{mm}$.\newline
+EXT (if agreed, $\ge 150\,\mathrm{mm}$ from end): $0 \le s_{\mathrm{ext}} \le 0.5\,\mathrm{mm}$. \\
+
+Misalignment of weld beads & \S~9.13.3; Fig.~4d &
+$d = \lvert u_{M_1} - u_{M_2} \rvert S$, perpendicular to surface tangent.\newline
+$t \le 20.0\,\mathrm{mm}$: $d \le 3.0\,\mathrm{mm}$.\newline
+$t > 20.0\,\mathrm{mm}$: $d \le 4.0\,\mathrm{mm}$ (plus full fusion/penetration verified by NDI). \\
+
+Radial offset / Hi-Lo (Standard) & \S~9.13.1; Table~14; Fig.~4b (1, 4) &
+$\Delta v_{\mathrm{ext}} = |v_{G_1}-v_{D_1}|S$, $\Delta v_{\mathrm{int}} = |v_{G_4}-v_{D_4}|S$.\newline
+$t \le 15.0$: $\le 1.5\,\mathrm{mm}$; $15.0 < t \le 25.0$: $\le 0.1t$; $t > 25.0$: $\le 2.5\,\mathrm{mm}$. \\
+
+Radial offset / Hi-Lo (Annex~J / N) & J.7.1 / N.7; Tables~J.5, N.5 &
+$t \le 13.0$: $\le 1.3\,\mathrm{mm}$; $13.0 < t \le 20.0$: $\le 0.1t$; $t > 20.0$: $\le 2.0\,\mathrm{mm}$. \\
+
+Undercuts & \S~9.10.2 &
+Depth $d_u = |v_F - v_S|S$: $\le 0.4\,\mathrm{mm}$ acceptable; $0.4 < d_u \le \min(0.8, 0.1t)$ conditional (length $\le 0.5t$, max 2 per $300\,\mathrm{mm}$); $>0.8\,\mathrm{mm}$ defect. \\
+
+Fusion continuity & \S~10.2.5; Tables~17--18 (\#19) &
+Macrographic verification once per shift + size change; software checks $\Delta_{\mathrm{vert}} > 0$ and $A_\cap > 0$ alongside required NDI. \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-Alongside API 5L thresholds, the engine emits ISO~17025 self-audit warnings (\texttt{reliabilityWarnings}) whenever handles are inverted (e.g., $v_{\mathrm{bot}} \le v_{\mathrm{top}}$ or crossed toes), pixel dimensions are unavailable, or the aspect ratio $L/P$ falls outside physically plausible bounds.
+\noindent\textbf{Important distinction between normative limits and process indicators:} API~Specification~5L does \emph{not} prescribe numerical upper or lower bounds for bead width ($L$), percentage penetration ($p\%$), vertical interpenetration in millimeters, cross-sectional areas, apparent dilution, toe angle, or aspect ratio ($L/P$). In \textbf{Macrographique}, those quantities are clearly presented as complementary \emph{process-control and metallurgical research indicators}, never confused with mandatory API~5L rejection criteria.
 
-\subsection{Automated Verification Suite}
+\subsection{ISO/IEC 17025 Data Model and Reliability Self-Audit}
 
-Static analysis (\texttt{dart analyze lib test}) reports \textbf{zero issues}, and \textbf{16 automated tests} (\texttt{flutter test}) lock down every critical mathematical property:
-\begin{itemize}[leftmargin=1.4em,itemsep=2pt]
-    \item French/international decimal parsing and null rejection of empty or non-positive $E_{\mathrm{r\acute{e}el}}$.
-    \item Signed concavity detection, negative interpenetration (unfused ligament), and misaligned zero-overlap gap flagging.
-    \item Analytical verification of triangular bead areas, apparent dilution, weld toe angles, aspect ratio, symmetry, $\mathrm{mm/px}$ resolution, and printed PDF magnification.
-    \item EN 1011-1 heat input verification for SAW ($k=1.0$) and MAG ($k=0.8$).
-    \item Boundary checks for API 5L Tables~14, 16, J.5, N.5, pipe-end limits, and \S~9.10.2 undercuts, plus graphical Hi-Lo/undercut handle propagation.
-    \item \textbf{Rotation-invariance proof:} Rotating an entire weld specimen (including Hi-Lo and undercut handles) by $+12^\circ$ on a non-square image ($\alpha = 1.6$) reproduces every primary and derived metric within $<0.01\,\mathrm{mm}$ and $<0.2^\circ$.
-    \item CSV formatting, anonymization, retroactive \texttt{v1} recomputation, and Flutter widget smoke test.
-\end{itemize}
+Every saved measurement serializes both the editable geometric state and a frozen numeric snapshot inside \texttt{measureData} JSON (\texttt{version: 2}), preserving full backward compatibility with legacy \texttt{v1} records:
 
-\section{Illustrative Example: Real API 5L PSL2 X70M SAWH Cross-Section}
+\begin{lstlisting}
+{
+  "version": 2,
+  "epTiltDeg": 0.0,
+  "api5lProfile": "standard",
+  "api5lIsPipeEnd": false,
+  "enableHiLo": true,
+  "hiLoExtLeft": [0.19, 0.30], "hiLoExtRight": [0.81, 0.32],
+  "metrics": {
+    "epReelMm": 9.50, "scaleY_mmPerNorm": 23.75,
+    "resolutionX_mmPerPx": 0.018, "uncertainty1PxMm": 0.018,
+    "surepExtMm": 1.95, "surepIntMm": 1.20,
+    "interpenetrationSignedMm": 1.90, "overlapAreaMm2": 6.42,
+    "desaxageMm": 1.66, "dilutionExtPct": 68.1, "aspectRatioExt": 2.80,
+    "hasLackOfFusion": false, "reliabilityWarnings": []
+  },
+  "api5l": { "overallStatus": "pass", "usedNominalThickness": true, "referenceThicknessMm": 9.25 }
+}
+\end{lstlisting}
 
-To demonstrate how the software performs on actual laboratory material, we processed an anonymized \textbf{API 5L PSL2 X70M} helical submerged arc weld (\textbf{SAWH}, $\varnothing 711.2 \times 9.25\,\mathrm{mm}$, labeled \textbf{S01}) alongside a \textbf{16-point Vickers HV10 hardness map} measured on a \textbf{Zwick/Roell ZHV~10} hardness tester (10\,kgf load, ISO~6507-1 \cite{ISO6507_1} and ISO~9015-1 \cite{ISO9015_1}). Supplier, heat, coil, pipe, and consumable lot identifiers were removed prior to analysis.
+Additionally, \texttt{reliabilityWarnings} automatically alerts the operator whenever handles are inverted ($v_{\mathrm{bot}} \le v_{\mathrm{top}}$ or crossed bead toes), image pixel dimensions are unavailable, or $L/P$ lies outside physically plausible limits ($<0.25$ or $>8.0$).
 
-\begin{figure}[H]
-    \centering
-    \includegraphics[width=0.92\textwidth]{fig_hv10_machine.jpg}
-    \caption{Laboratory hardness testing setup: Zwick/Roell ZHV~10 Vickers hardness tester (10\,kgf) with digital X--Y micrometer stage (left) and representative HV10 indentation measured in \textit{testXpert} (right).}
-    \label{fig:hv10_machine}
-\end{figure}
+\subsection{Automated Software Verification Suite}
 
-\begin{figure}[H]
-    \centering
-    \includegraphics[width=0.78\textwidth]{fig_hv10_scheme.jpg}
-    \caption{Three-line 16-point Vickers HV10 traverse schematic used on welded cross-sections (right to left): EXT line (points 1--6), mid-thickness overlap line (points 7--11, with point~9 centered in the $\mathrm{EXT}\cap\mathrm{INT}$ overlap zone), and INT line (points 12--16).}
-    \label{fig:hv10_scheme}
-\end{figure}
-
-\subsection{Macrographic and Welding Results for Specimen S01}
-
-Table~\ref{tab:s01} summarizes the real parameters and automated outputs obtained for specimen \textbf{S01} ($v = 1.25\,\mathrm{m/min}$, flux-cored submerged arc passes with $\varnothing 4.0\,\mathrm{mm}$ external wire and $\varnothing 3.2\,\mathrm{mm}$ internal wire; optical magnification $G = 2.10\times$, $E_{\mathrm{r\acute{e}el}} = 9.50\,\mathrm{mm}$, $t_{\mathrm{nom}} = 9.25\,\mathrm{mm}$).
+Static analysis (\texttt{dart analyze lib test}) reports \textbf{zero issues}, and \textbf{16 automated tests} (\texttt{flutter test}) pass across five verification groups (Table~\ref{tab:tests}).
 
 \begin{table}[H]
 \centering
 \small
-\caption{Anonymized real SAWH specimen (\textbf{S01}, API 5L PSL2 X70M, $711.2 \times 9.25\,\mathrm{mm}$) evaluated by \textbf{Macrographique}.}
+\caption{Summary of the 16 automated tests validating \textbf{Macrographique}.}
+\label{tab:tests}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{0.27\textwidth} c X}
+\toprule
+Test Group & Count & Key Verified Properties \\
+\midrule
+Parsing \& Calibration & 2 & French comma/dot/unit parsing; rejection of empty/zero $E_{\mathrm{r\acute{e}el}}$ (no silent \texttt{11.0} fallback). \\
+Signed Defects \& Overlap & 3 & Negative crown concavity; negative interpenetration (unfused ligament); misaligned zero-overlap gap flagging. \\
+Analytical Geometry \& $Q$ & 2 & Exact triangular areas, dilution, toe angles, $L/P$, symmetry, $\mathrm{mm/px}$ resolution, paper magnification, and EN~1011-1 heat input ($k=1.0$ SAW, $k=0.8$ MAG). \\
+API 5L & 4 & Tables~14, 16, J.5, N.5 boundaries ($t=10,12,18,28\,\mathrm{mm}$); pipe-end $\le 0.5\,\mathrm{mm}$; \S~9.10.2 undercuts; inverted-handle warnings; graphical Hi-Lo/undercut handles. \\
+Rotation Invariance & 1 & Full specimen rotated $+12^\circ$ on non-square image ($\alpha=1.6$): all metrics invariant within $<0.01\,\mathrm{mm}$ and $<0.2^\circ$. \\
+Export \& UI Smoke & 4 & RFC~4180 CSV dot decimals, API~5L columns, client/PV anonymization, retroactive \texttt{v1} recomputation, and Flutter app build smoke test. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Worked Real-World Example: Specimen S01 (API 5L PSL2 X70M)}
+
+To illustrate every calculation step transparently, we apply \textbf{Macrographique} to an anonymized real \textbf{API~5L PSL2 X70M} helical submerged arc weld (\textbf{SAWH}, $\varnothing 711.2 \times 9.25\,\mathrm{mm}$, labeled \textbf{S01}). Supplier, heat, coil, pipe, and consumable lot identifiers were stripped prior to publication.
+
+\subsection{Step-by-Step Numerical Calculation}
+Given $t_{\mathrm{nom}} = 9.25\,\mathrm{mm}$, $E_{\mathrm{r\acute{e}el}} = 9.50\,\mathrm{mm}$, printed wall thickness on A4 sheet $E_{\mathrm{photo}} = 19.95\,\mathrm{mm}$, travel speed $v = 1.25\,\mathrm{m/min}$, EXT pass ($33\,\mathrm{V}$, $850\,\mathrm{A}$, $\varnothing 4.0\,\mathrm{mm}$), and INT pass ($34\,\mathrm{V}$, $650\,\mathrm{A}$, $\varnothing 3.2\,\mathrm{mm}$):
+\begin{align}
+G &= \frac{E_{\mathrm{photo}}}{E_{\mathrm{r\acute{e}el}}} = \frac{19.95}{9.50} = 2.10\times, \\
+p_{\mathrm{ext}} &= 9.50 \times 0.5589 = 5.31\,\mathrm{mm}, \qquad p_{\mathrm{int}} = 9.50 \times 0.6411 = 6.09\,\mathrm{mm}, \\
+\Delta_{\mathrm{vert}} &= (5.31 + 6.09) - 9.50 = +1.90\,\mathrm{mm}, \\
+Q_{\mathrm{EXT}} &= 1.0 \times 6\times 10^{-5} \times \frac{33 \times 850}{1.25} = 1.346\,\mathrm{kJ/mm}, \\
+Q_{\mathrm{INT}} &= 1.0 \times 6\times 10^{-5} \times \frac{34 \times 650}{1.25} = 1.061\,\mathrm{kJ/mm}, \\
+J_{\mathrm{EXT}} &= \frac{850}{\pi (4.0/2)^2} = 67.6\,\mathrm{A/mm^2}, \qquad J_{\mathrm{INT}} = \frac{650}{\pi (3.2/2)^2} = 80.8\,\mathrm{A/mm^2}.
+\end{align}
+
+Table~\ref{tab:s01} and Figure~\ref{fig:s01_summary} present the complete API~5L compliance check and physical comparison.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Complete anonymized calculation summary for real SAWH specimen \textbf{S01} (API~5L PSL2 X70M, $711.2 \times 9.25\,\mathrm{mm}$).}
 \label{tab:s01}
 \begin{tabular}{lccc}
 \toprule
-Parameter & External Pass (EXT) & Internal Pass (INT) & API 5L (46th Ed., $t=9.25\,\mathrm{mm}$) \\
+Parameter & EXT Pass & INT Pass & API 5L Verdict ($t = 9.25\,\mathrm{mm}$) \\
 \midrule
 Arc voltage / current ($U$ / $I$) & $33\,\mathrm{V}$ / $850\,\mathrm{A}$ & $34\,\mathrm{V}$ / $650\,\mathrm{A}$ & --- \\
-Wire diameter ($\varnothing$) & $4.0\,\mathrm{mm}$ & $3.2\,\mathrm{mm}$ & --- \\
-Wire current density ($J = I/A_{\mathrm{wire}}$) & $67.6\,\mathrm{A/mm^2}$ & $80.8\,\mathrm{A/mm^2}$ & $+19.5\%$ higher on INT \\
+Wire diameter / current density $J$ & $\varnothing 4.0\,\mathrm{mm}$ / $67.6\,\mathrm{A/mm^2}$ & $\varnothing 3.2\,\mathrm{mm}$ / $80.8\,\mathrm{A/mm^2}$ & $+19.5\%$ higher on INT \\
 Heat input $Q$ (EN 1011-1, $k=1.0$) & $1.346\,\mathrm{kJ/mm}$ & $1.061\,\mathrm{kJ/mm}$ & $Q_{\mathrm{total}} = 2.407\,\mathrm{kJ/mm}$ \\
-Reinforcement height ($s$) & $1.95\,\mathrm{mm}$ & $1.20\,\mathrm{mm}$ & Pass ($\le 3.50\,\mathrm{mm}$, Table~16) \\
-Bead width ($L$) & $14.89\,\mathrm{mm}$ & $11.58\,\mathrm{mm}$ & Informational \\
+Reinforcement height ($s$) & $1.95\,\mathrm{mm}$ & $1.20\,\mathrm{mm}$ & \textbf{PASS} ($0 \le s \le 3.50\,\mathrm{mm}$) \\
+Bead width ($L$) & $14.89\,\mathrm{mm}$ & $11.58\,\mathrm{mm}$ & Process indicator \\
 Penetration depth ($p$) & $5.31\,\mathrm{mm}$ ($55.89\%$) & $6.09\,\mathrm{mm}$ ($64.11\%$) & Full fusion observed \\
 Aspect ratio ($L/P$) & $2.80$ & $1.90$ & Narrower, deeper INT bead \\
 Interpenetration ($\Delta_{\mathrm{vert}}$) & \multicolumn{2}{c}{$+1.90\,\mathrm{mm}$} & Positive overlap \\
-Misalignment ($d$, $M_1$--$M_2$) & \multicolumn{2}{c}{$1.66\,\mathrm{mm}$ ($17.9\%$ of $t$)} & Pass ($\le 3.00\,\mathrm{mm}$, \S~9.13.3) \\
+Misalignment ($d$, $M_1$--$M_2$) & \multicolumn{2}{c}{$1.66\,\mathrm{mm}$ ($17.9\%$ of $t$)} & \textbf{PASS} ($\le 3.00\,\mathrm{mm}$, \S~9.13.3) \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-One physically telling observation emerges immediately once welding parameters and geometry are analyzed side by side. Although the external pass carries \textbf{+26.9\% higher linear heat input} ($1.346$ vs.\ $1.061\,\mathrm{kJ/mm}$), the internal pass achieves a \textbf{0.78\,mm deeper penetration} ($6.09$ vs.\ $5.31\,\mathrm{mm}$) and a markedly tighter aspect ratio ($L/P = 1.90$ vs.\ $2.80$). That apparent paradox aligns directly with the finer internal wire ($\varnothing 3.2$ vs.\ $\varnothing 4.0\,\mathrm{mm}$), which produces a \textbf{+19.5\% higher current density} ($80.8$ vs.\ $67.6\,\mathrm{A/mm^2}$), concentrating arc force and digging deeper into the steel wall.
-
-\subsection{Coupled 16-Point Vickers HV10 Hardness Mapping}
-
-All 16 indentations measured on the Zwick/Roell ZHV~10 tester verified the ISO~6507-1 equation $\mathrm{HV10} = 18.544 / d_{\mathrm{mm}}^2$ within rounding tolerance ($\le 0.4\,\mathrm{HV10}$). Figure~\ref{fig:hv10_profile} presents the 3-line transverse hardness profile generated automatically by \texttt{research/analyze\_macrographique.py}.
-
 \begin{figure}[H]
     \centering
-    \includegraphics[width=0.90\textwidth]{fig_hv10_profile_S01.png}
-    \caption{Real three-line Vickers HV10 hardness profile for anonymized specimen \textbf{S01} (API 5L PSL2 X70M, SAWH), generated directly by \texttt{research/analyze\_macrographique.py}. The dashed line marks a conservative $250\,\mathrm{HV10}$ reference threshold.}
-    \label{fig:hv10_profile}
+    \includegraphics[width=0.96\textwidth]{fig_s01_api5l_summary.pdf}
+    \caption{Visual API~5L compliance margin (left) and EXT vs.\ INT process--geometry comparison (right) for anonymized real specimen \textbf{S01}. Despite $26.9\%$ higher heat input on EXT, the finer $\varnothing 3.2\,\mathrm{mm}$ internal wire delivers higher current density and deeper penetration.}
+    \label{fig:s01_summary}
 \end{figure}
 
-Across the entire joint, hardness remains tightly bounded between \textbf{180 and 222\,HV10} (global mean $204.6\,\mathrm{HV10}$, $\Delta\mathrm{HV} = +21.8\,\mathrm{HV10}$ above base metal mean):
-\begin{itemize}[leftmargin=1.4em,itemsep=2pt]
-    \item \textbf{Base metal (pts 1, 6, 7, 11, 12, 16):} $200.2 \pm 10.3\,\mathrm{HV10}$ (range $180$--$207$).
-    \item \textbf{Heat-affected zone (pts 2, 5, 8, 10, 13, 15):} $201.0 \pm 9.4\,\mathrm{HV10}$ (range $194$--$218$), indicating no hardened martensitic spike typical of sound TMCP X70M welding.
-    \item \textbf{External weld metal (pts 3--4):} $221.5\,\mathrm{HV10}$ ($222$ and $221\,\mathrm{HV10}$).
-    \item \textbf{Overlap zone $\mathrm{EXT}\cap\mathrm{INT}$ (pt 9):} $214\,\mathrm{HV10}$, intermediate between EXT ($221.5$) and INT ($210\,\mathrm{HV10}$), reflecting thermal tempering during the second pass.
-\end{itemize}
-
-Importantly, automated cross-checking of diagonal symmetry ($\lvert d_h - d_v \rvert / d$) also flagged elevated asymmetry ($12.3\%$--$17.8\%$) on the bottom row (pts~12--16) and pt~1 compared with $0.3\%$--$1.5\%$ on pts~2--6. Recording and surfacing this kind of diagnostic check protects laboratories during ISO~6507-1 / ISO~17025 reviews by prompting re-verification of specimen flatness and parallelism before expanding the dataset.
+Notice how combining electrical parameters with vector geometry immediately reveals an insightful physical trend: although the external pass supplies \textbf{+26.9\% more linear heat input} ($1.346$ vs.\ $1.061\,\mathrm{kJ/mm}$), the internal pass achieves a \textbf{0.78\,mm deeper penetration} ($6.09$ vs.\ $5.31\,\mathrm{mm}$) and a markedly lower aspect ratio ($L/P = 1.90$ vs.\ $2.80$). That behavior aligns directly with the finer internal wire ($\varnothing 3.2$ vs.\ $\varnothing 4.0\,\mathrm{mm}$), which produces a \textbf{+19.5\% higher current density} ($80.8$ vs.\ $67.6\,\mathrm{A/mm^2}$), concentrating arc pressure and narrowing the fused profile.
 
 \section{Impact and Future Work}
 
-In daily laboratory use, \textbf{Macrographique} closes the gap between routine industrial quality control and reproducible engineering research:
+By unifying interactive vector tracing, exact API~Specification~5L calculations, ISO~17025-oriented persistence, and anonymized scientific export inside one lightweight offline application, \textbf{Macrographique} provides tangible value to both industrial testing labs and welding researchers:
 \begin{itemize}[leftmargin=1.4em,itemsep=2pt]
-    \item \textbf{Operational reliability:} Direct transfer from calibrated vector handles to PDF reports eliminates manual transcription errors, keeps original images untouched, and provides immediate API~5L pass/fail visibility.
-    \item \textbf{Scientific reusability:} Zero-click extraction of cross-sectional areas, dilution, toe angles, $L/P$, and EN~1011-1 heat input---combined with anonymized CSV export---turns everyday production checks into structured datasets ready for statistical modeling.
-    \item \textbf{Workshop-ready privacy:} Local SQLite storage and cross-platform builds (Windows, Android, Web) allow deployment in restricted industrial laboratories without cloud dependencies.
+    \item \textbf{Higher laboratory reliability:} Direct transfer from calibrated handles to PDF reports eliminates manual transcription errors, keeps unaltered source photos archived alongside JSON geometry, and surfaces hidden defects (concavity, unfused ligaments, zero-overlap misalignment, and inverted handles) immediately.
+    \item \textbf{Seamless bridge to research:} Zero-click extraction of cross-sectional areas, dilution, toe angles, $L/P$, optical resolution, and EN~1011-1 heat input turns routine production macrographs into structured, anonymized CSV datasets ready for Bland--Altman \cite{BlandAltman1986} or regression studies.
+    \item \textbf{Practical shop-floor deployment:} Cross-platform builds (Windows, Android, Web) with local SQLite storage respect strict industrial confidentiality without requiring servers or cloud subscriptions.
 \end{itemize}
 
-While the current release already includes tilt compensation (\texttt{epTiltDeg}), graphical Hi-Lo/undercut handles, and automated API~5L rule checking, several promising extensions are planned: (i) extending the dataset across $20$--$30$ real SAWH specimens with full Bland--Altman and crossed Gauge~R\&R studies; (ii) adding automated undercut length and count-per-300\,mm checks for \S~9.10.2~b); and (iii) integrating computer-vision-assisted initialization of fusion-line B\'ezier control points.
+Future developments will focus on: (i) completing a multi-sample experimental validation study ($N = 20$--$30$ real cross-sections) benchmarking \textbf{Macrographique} against optical reference measurements and crossed Gauge~R\&R protocols; (ii) adding automated undercut length and count-per-300\,mm checks for API~5L \S~9.10.2~b); and (iii) exploring computer-vision-assisted initialization of cubic B\'ezier fusion-line handles.
 
 \section{Conclusions}
 
-We presented \textbf{Macrographique}, an MIT-licensed, offline-first, cross-platform tool for vector-based weld macrographic metrology and automated API Specification 5L (46th Edition) compliance evaluation. By replacing fragmented manual workflows with a single tilt-compensated cubic B\'ezier calculation engine, signed defect detection, ISO~17025-oriented persistence, 16 automated unit tests (including $+12^\circ$ rotation invariance), and anonymized CSV export, the software supports both everyday pipeline testing laboratories and reproducible metallurgical research.
+\textbf{Macrographique} delivers an MIT-licensed, offline-first, cross-platform tool tailored specifically for weld macrographic metrology and automated API~Specification~5L (46th Edition) compliance evaluation. Through its tilt-compensated orthonormal calibration, cubic B\'ezier modeling, signed defect detection, transparent API~5L rules, 16 automated unit tests (including $+12^\circ$ rotation invariance), and anonymized CSV export, the software transforms fragmented manual inspections into auditable, mathematically verified engineering workflows.
 
 \section*{Declaration of Competing Interest and Data Availability}
-The author declares no known competing financial interests or personal relationships that could have appeared to influence this work. Source code, automated tests, and the companion Python analysis pipeline are available under the MIT License at \url{https://github.com/tahaarrr/macrographique}. Illustrative industrial records are anonymized prior to public release.
+The author declares no known competing financial interests or personal relationships that could have appeared to influence the work reported in this paper. Source code, automated tests, and documentation are openly available under the MIT License at \url{https://github.com/tahaarrr/macrographique}. Illustrative industrial records are anonymized prior to public release.
 
 \bibliographystyle{unsrt}
 \bibliography{references}
