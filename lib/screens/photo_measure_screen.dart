@@ -468,15 +468,17 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
   }
 
   void _initHiLoHandlesIfNeeded() {
-    _hiLoExtLeft ??= Offset((_extLeft.dx - 0.12).clamp(0.04, 0.45), _epTop.dy);
-    _hiLoExtRight ??= Offset((_extRight.dx + 0.12).clamp(0.55, 0.96), _epTop.dy);
-    _hiLoIntLeft ??= Offset((_intLeft.dx - 0.12).clamp(0.04, 0.45), _epBottom.dy);
-    _hiLoIntRight ??= Offset((_intRight.dx + 0.12).clamp(0.55, 0.96), _epBottom.dy);
+    _hiLoExtLeft ??= Offset((_extLeft.dx - 0.14).clamp(0.05, 0.42), _epTop.dy);
+    _hiLoExtRight ??= Offset((_extRight.dx + 0.14).clamp(0.58, 0.95), _epTop.dy);
+    _hiLoIntLeft ??= Offset((_intLeft.dx - 0.14).clamp(0.05, 0.42), _epBottom.dy);
+    _hiLoIntRight ??= Offset((_intRight.dx + 0.14).clamp(0.58, 0.95), _epBottom.dy);
   }
 
   void _initUndercutHandlesIfNeeded() {
+    // Initialize both handles at the same Y (0.00 mm) so we never fabricate a fake
+    // undercut defect (e.g. 0.53 mm) before the operator actually drags them.
     _undercutTop ??= Offset((_extLeft.dx - 0.015).clamp(0.04, 0.96), _epTop.dy);
-    _undercutBottom ??= Offset((_extLeft.dx - 0.015).clamp(0.04, 0.96), (_epTop.dy + 0.03).clamp(0.05, 0.95));
+    _undercutBottom ??= Offset((_extLeft.dx - 0.015).clamp(0.04, 0.96), _epTop.dy);
   }
 
   double _resolveImageAspect({Size? canvasSize}) {
@@ -2553,6 +2555,7 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
                       _enableHiLo = val;
                       if (val) {
                         _initHiLoHandlesIfNeeded();
+                        _showHandles = true;
                         _activeMode = 'defauts';
                       }
                       if (_lastCanvasSize != null) _recalculateFromHandles(_lastCanvasSize!);
@@ -2593,6 +2596,7 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
                       _enableUndercut = val;
                       if (val) {
                         _initUndercutHandlesIfNeeded();
+                        _showHandles = true;
                         _activeMode = 'defauts';
                       }
                       if (_lastCanvasSize != null) _recalculateFromHandles(_lastCanvasSize!);
@@ -3902,10 +3906,36 @@ class _WeldOverlayPainter extends CustomPainter {
     // ── Décalage radial Hi-Lo (§ 9.13.1 / Fig. 4 b repères 1 & 4) & Caniveau (§ 9.10.2) ──
     final showDefauts = activeMode == 'all' || activeMode == 'defauts';
     if (showDefauts) {
+      // Afficher aussi les 2 lignes jaunes de référence (épaisseur tôle) en fond discret
+      // pour que l'opérateur voie clairement l'écart par rapport à la référence calibrée.
+      if (activeMode == 'defauts' && (hiLoExtLeft != null || hiLoIntLeft != null || undercutTop != null)) {
+        final refEpPaint = Paint()
+          ..color = colorBase.withValues(alpha: 0.45)
+          ..strokeWidth = (effThick * 0.6).clamp(0.9, 4.0)
+          ..style = PaintingStyle.stroke;
+        _drawDashedLine(canvas, Offset(imageRect.left, pEpTop.dy), Offset(imageRect.right, pEpTop.dy), refEpPaint, dashLen: 8.0 * sf, gapLen: 6.0 * sf);
+        _drawDashedLine(canvas, Offset(imageRect.left, pEpBottom.dy), Offset(imageRect.right, pEpBottom.dy), refEpPaint, dashLen: 8.0 * sf, gapLen: 6.0 * sf);
+      }
+
+      void drawClearHandle(Offset pt, Color color, String shortLbl) {
+        final r = 7.5 * sf;
+        canvas.drawCircle(pt, r + 1.5 * sf, Paint()..color = Colors.black.withValues(alpha: 0.75)..style = PaintingStyle.fill);
+        canvas.drawCircle(pt, r, Paint()..color = color..style = PaintingStyle.fill);
+        canvas.drawCircle(pt, r, Paint()..color = Colors.white..strokeWidth = 1.6 * sf..style = PaintingStyle.stroke);
+        final tp = TextPainter(
+          text: TextSpan(
+            text: shortLbl,
+            style: TextStyle(color: Colors.white, fontSize: (7.5 * sf).clamp(7.0, 12.0), fontWeight: FontWeight.bold),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        tp.paint(canvas, Offset(pt.dx - tp.width / 2, pt.dy - tp.height / 2));
+      }
+
       final epNormH = (epBottom.dy - epTop.dy).abs();
       final scaleY = (epReel > 0 && epNormH > 0.005) ? (epReel / epNormH) : 0.0;
 
-      void drawVerticalOffsetPair(Offset? leftNorm, Offset? rightNorm, Color color, String tag) {
+      void drawVerticalOffsetPair(Offset? leftNorm, Offset? rightNorm, Color color, String tag, String repNum) {
         if (leftNorm == null || rightNorm == null) return;
         final pL = Offset(imageRect.left + leftNorm.dx * imageRect.width, imageRect.top + leftNorm.dy * imageRect.height);
         final pR = Offset(imageRect.left + rightNorm.dx * imageRect.width, imageRect.top + rightNorm.dy * imageRect.height);
@@ -3925,8 +3955,8 @@ class _WeldOverlayPainter extends CustomPainter {
         canvas.drawLine(Offset(midX - arrowH, pR.dy), Offset(midX + arrowH, pR.dy), lineP);
 
         if (showHandles) {
-          _drawFlankHandle(canvas, pL, color, sf);
-          _drawFlankHandle(canvas, pR, color, sf);
+          drawClearHandle(pL, color, 'G$repNum');
+          drawClearHandle(pR, color, 'D$repNum');
         }
 
         final valMm = (leftNorm.dy - rightNorm.dy).abs() * scaleY;
@@ -3951,8 +3981,8 @@ class _WeldOverlayPainter extends CustomPainter {
         tp.paint(canvas, Offset(rect.left + 4 * sf, rect.top + 2 * sf));
       }
 
-      drawVerticalOffsetPair(hiLoExtLeft, hiLoExtRight, const Color(0xFFFF5252), 'Hi-Lo 1');
-      drawVerticalOffsetPair(hiLoIntLeft, hiLoIntRight, const Color(0xFFFF4081), 'Hi-Lo 4');
+      drawVerticalOffsetPair(hiLoExtLeft, hiLoExtRight, const Color(0xFFFF5252), 'Hi-Lo 1', '1');
+      drawVerticalOffsetPair(hiLoIntLeft, hiLoIntRight, const Color(0xFFFF4081), 'Hi-Lo 4', '4');
 
       if (undercutTop != null && undercutBottom != null) {
         final pT = Offset(imageRect.left + undercutTop!.dx * imageRect.width, imageRect.top + undercutTop!.dy * imageRect.height);
@@ -3968,8 +3998,8 @@ class _WeldOverlayPainter extends CustomPainter {
         canvas.drawLine(Offset(refX, pT.dy), Offset(refX, pB.dy), ucPaint);
 
         if (showHandles) {
-          _drawFlankHandle(canvas, pT, const Color(0xFFFF1744), sf);
-          _drawFlankHandle(canvas, pB, const Color(0xFFFF1744), sf);
+          drawClearHandle(pT, const Color(0xFFFF1744), 'S');
+          drawClearHandle(pB, const Color(0xFFD50000), 'F');
         }
 
         final depthMm = (undercutBottom!.dy - undercutTop!.dy).abs() * scaleY;
@@ -3985,7 +4015,7 @@ class _WeldOverlayPainter extends CustomPainter {
           ),
           textDirection: TextDirection.ltr,
         )..layout();
-        final rect = Rect.fromLTWH(refX + 8 * sf, (pT.dy + pB.dy) / 2.0 - tp.height / 2 - 2 * sf, tp.width + 8 * sf, tp.height + 4 * sf);
+        final rect = Rect.fromLTWH(refX + 12 * sf, (pT.dy + pB.dy) / 2.0 - tp.height / 2 - 2 * sf, tp.width + 8 * sf, tp.height + 4 * sf);
         canvas.drawRRect(
           RRect.fromRectAndRadius(rect, Radius.circular(4 * sf)),
           Paint()..color = const Color(0xFFD50000).withValues(alpha: 0.92),
