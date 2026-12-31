@@ -5,6 +5,7 @@ abstract: "An offline-first, cross-platform tool for vector-based weld macrograp
 authors:
   - family-names: "Ayati"
     given-names: "Tahar"
+    orcid: "https://orcid.org/0009-0008-8237-6605"
     email: "ayati.tahar@gmail.com"
     affiliation: "Laboratoire d'Essais Mécaniques, ALTUMET"
 version: "1.2.2"
