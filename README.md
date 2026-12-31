@@ -1,169 +1,115 @@
-# Macrographique — App Flutter (SQLite + PDF)
+# Macrographique
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25849059.svg)](https://doi.org/10.5281/zenodo.25849059)
 [![CI](https://github.com/tahaarrr/macrographique/actions/workflows/ci.yml/badge.svg)](https://github.com/tahaarrr/macrographique/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Application multiplateforme (Flutter) permettant de **créer, sauvegarder et générer en PDF**
-des Rapports d'Essai Macrographiques, avec photos par échantillon, stockage local SQLite, et export PDF fidèle à la mise en page
-du modèle officiel.
+*Version française disponible dans [README_FR.md](README_FR.md).*
 
-## Fonctionnalités
+**Macrographique** is an offline-first, cross-platform (Windows, Android, and Web) Flutter/Dart/SQLite application for **vector-based weld macrographic metrology**, **automated API Specification 5L (46th Edition, 2018) compliance evaluation**, and **ISO/IEC 17025-oriented inspection reporting**.
 
-- ✅ Formulaire complet (PV N°, dates, client, projet, dimensions, nuance, WPS/PQR,
-  méthodes d'essai/échantillonnage, spécification…)
-- ✅ Nombre d'échantillons **variable** (1 à N), chacun avec sa propre photo
-- ✅ Photo par **appareil photo** ou **galerie**, au choix, pour chaque échantillon
-- ✅ Sauvegarde locale en base **SQLite** (fonctionne hors-ligne)
-- ✅ **Toutes les données sont modifiables** : chaque rapport peut être édité ou
-  supprimé après création (bouton crayon / corbeille sur l'écran de détail)
-- ✅ **Écran Paramètres** : logo, nom de société, adresse du laboratoire,
-  référence/version du document, mentions de bas de page et texte de constat
-  par défaut sont **personnalisables dans l'app**, sans toucher au code — le
-  logo s'importe depuis la caméra ou la galerie et est réutilisé automatiquement
-- ✅ Génération d'un **PDF** reproduisant la mise en page du modèle (en-tête
-  dynamique avec logo, tableau d'infos, grille de photos "MACRO-GRAPHIQUE",
-  tableau de signatures, mentions légales en bas de page)
-- ✅ Aperçu / impression / partage du PDF (WhatsApp, email, etc.)
-- ✅ N° de PV auto-incrémenté par année (ex: 07/2026)
-- ✅ Liste des rapports avec recherche (client, PV, projet, nuance)
+Live Web Demo (PWA): **https://tahaarrr.github.io/macrographique/**
 
-## Structure des fichiers fournis
+---
 
-```
-rapport_essai_app/
-├── pubspec.yaml
-├── assets/
-│   └── README_LOGO.txt        # note : logo géré dynamiquement dans l'app
-├── android_manifest_patch/
-│   └── AndroidManifest_permissions.xml   # permissions + nom d'app à ajouter
-└── lib/
-    ├── main.dart
-    ├── models/
-    │   ├── rapport.dart
-    │   ├── echantillon.dart
-    │   └── app_settings.dart      # identité société / logo / en-tête PDF
-    ├── db/
-    │   └── database_helper.dart
-    ├── services/
-    │   ├── pdf_service.dart       # génère le PDF à partir du rapport + AppSettings
-    │   └── settings_service.dart  # persistance des paramètres (shared_preferences)
-    └── screens/
-        ├── home_screen.dart
-        ├── rapport_form_screen.dart
-        ├── rapport_detail_screen.dart
-        └── settings_screen.dart   # écran de personnalisation (logo, en-tête…)
+## Statement of Need
+
+Routine weld macrographic examination in pipe-manufacturing and welding-qualification laboratories frequently relies on fragmented manual steps: printing micrographs, measuring dimensions inside generic viewers, computing penetration and misalignment by hand, and re-typing figures into office templates. **Macrographique** replaces that error-prone workflow with a single local application that preserves unaltered source micrographs alongside persistent cubic Bézier geometry, enforces exact API Specification 5L rules automatically, surfaces hidden defects (crown concavity, unfused ligaments, misaligned zero-overlap passes), and exports anonymized RFC 4180 CSV datasets ready for reproducible research.
+
+## Key Features
+
+- **Tilt-compensated vector calibration (`epTiltDeg`):** Maps control points into a rotated local orthonormal frame `(u, v)` calibrated against caliper-measured real wall thickness (`E_réel`), with no silent fallback constants.
+- **Cubic Bézier weld contours & sub-pixel intersections:** Models external (EXT) and internal (INT) fusion lines and reinforcement caps; refines intersections (`64×64` coarse scan + 3 local refinement passes) to compute API 5L Fig. 4d misalignment (`M1–M2`).
+- **Automated API Specification 5L (46th Ed., 2018) evaluation:** Checks bead height (Table 16 and ground pipe ends § 9.13.2.2), misalignment (§ 9.13.3 / Fig. 4d), radial offset / Hi-Lo (Tables 14, J.5, N.5 / Fig. 4b items 1 & 4), undercuts (§ 9.10.2), and fusion continuity (§ 10.2.5) against specified nominal wall thickness `t`.
+- **Zero-click metallurgical & uncertainty indicators:** Computes signed reinforcement/interpenetration, real 2D overlap area (`A∩`, 160 vertical scanlines), cap/penetration/total areas (Green's theorem), apparent dilution (%), weld toe angles (°), aspect ratio (`L/P`), optical resolution (`mm/px`, `±1px`/`±2px`), and EN 1011-1 linear heat input (`kJ/mm`).
+- **ISO/IEC 17025-oriented local persistence:** Stores unaltered micrographs (`rawPhotoPath`) separately from annotated renders and serialized `measureData` JSON `v2` handles in a local SQLite database — zero cloud upload required.
+- **PDF reports & anonymized scientific CSV export:** Generates customizable A4 PDF reports (2 or 4 photos/row with layout-accurate paper magnification) and RFC 4180 CSV exports with optional client/PV anonymization.
+
+## Repository Structure
+
+```text
+macrographique/
+├── lib/
+│   ├── services/weld_geometry_service.dart   # Pure metrology & API 5L engine
+│   ├── services/scientific_export_service.dart # Anonymized RFC 4180 CSV export
+│   ├── services/pdf_service*.dart            # A4 PDF report generators
+│   ├── services/backup_service.dart          # Portable JSON backup/restore
+│   ├── screens/photo_measure_screen.dart     # Interactive measuring workstation
+│   └── db/database_helper.dart               # Local SQLite persistence
+├── test/                                     # Automated unit & widget tests (16 tests)
+├── .github/workflows/ci.yml                  # GitHub Actions CI (analyze + test)
+├── paper/                                    # JOSS submission (paper.md, paper.bib, figures)
+└── research/
+    ├── dataset_11_tubes_anon.csv             # n = 11 anonymized SAWH production dataset
+    ├── generate_n11_figure.py                # Reproducible multi-sample figure script
+    └── analyze_macrographique.py             # Statistical analysis helper
 ```
 
-Ce zip ne contient **que le code source Dart** et les fichiers de config —
-pas le squelette Android/iOS complet généré par `flutter create` (trop
-volumineux et généré automatiquement). La procédure ci-dessous crée ce
-squelette puis y injecte le code fourni.
+## Installation & Quick Start
 
-## Installation (étape par étape)
+### Prerequisites
+- [Flutter SDK](https://docs.flutter.dev/get-started/install) (`stable`, Dart `>= 3.0.0`)
+- Platform toolchain for your target: Visual Studio Desktop C++ (Windows), Android SDK (Android), or Chrome (Web).
 
-### 1. Prérequis
-- [Flutter SDK](https://docs.flutter.dev/get-started/install) installé (canal stable)
-- Android Studio (ou juste les Android SDK/platform-tools) pour builder l'APK
-- Un appareil Android ou un émulateur
-
-Vérifiez votre installation :
+### Install & Run
 ```bash
-flutter doctor
+git clone https://github.com/tahaarrr/macrographique.git
+cd macrographique
+flutter pub get
+
+# Run locally (choose: windows, chrome, or an Android device ID)
+flutter run -d windows
 ```
 
-### 2. Créer le squelette du projet
+### Build Production Binaries
 ```bash
-flutter create rapport_essai_app
-cd rapport_essai_app
+flutter build windows --release   # Windows desktop executable
+flutter build apk --release       # Android APK
+flutter build web --release       # Static Web / PWA build
 ```
 
-### 3. Copier les fichiers fournis
-Remplacez le `pubspec.yaml` généré par celui fourni, puis copiez le dossier
-`lib/` fourni (il remplace entièrement le `lib/main.dart` par défaut) :
+## Running Automated Tests
+
+All core metrology equations, API 5L boundary conditions, rotation invariance (`+12°` on a non-square image), CSV export formatting, and widget smoke checks are verified by automated tests:
 
 ```bash
-# depuis le dossier où vous avez décompressé ce zip
-cp pubspec.yaml            /chemin/vers/rapport_essai_app/pubspec.yaml
-cp -r lib/*                /chemin/vers/rapport_essai_app/lib/
-mkdir -p /chemin/vers/rapport_essai_app/assets
-cp assets/README_LOGO.txt  /chemin/vers/rapport_essai_app/assets/
-# (optionnel) ajoutez votre propre logo.png dans assets/
+dart analyze lib test
+flutter test
 ```
 
-### 4. Ajouter les permissions Android
-Ouvrez `android/app/src/main/AndroidManifest.xml` dans le projet généré,
-et collez le contenu de `android_manifest_patch/AndroidManifest_permissions.xml`
-juste **avant** la balise `<application ...>`.
+The same checks run automatically on every push and pull request via [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 
-Vérifiez aussi que `minSdkVersion` est au moins `21` dans
-`android/app/build.gradle` (requis par `sqflite`/`image_picker`) :
-```gradle
-defaultConfig {
-    minSdkVersion 21
-    ...
+## Reproducing the Research Dataset Figure
+
+The repository includes an anonymized real production dataset (`n = 11` API 5L PSL2 X70M SAWH welds, [`research/dataset_11_tubes_anon.csv`](research/dataset_11_tubes_anon.csv)) and its figure script:
+
+```bash
+pip install numpy pandas matplotlib scipy
+python research/generate_n11_figure.py
+```
+
+## Citation
+
+If you use **Macrographique** in your work or research, please cite it using [`CITATION.cff`](CITATION.cff) or the Zenodo DOI:
+
+```bibtex
+@software{Ayati2026Macrographique,
+  author  = {Ayati, Tahar},
+  title   = {{Macrographique}: An Offline-First Cross-Platform Tool for Vector-Based Weld Macrographic Metrology and Automated {API 5L} Compliance Evaluation},
+  year    = {2026},
+  version = {1.2.2},
+  doi     = {10.5281/zenodo.25849059},
+  url     = {https://github.com/tahaarrr/macrographique},
+  license = {MIT}
 }
 ```
 
-### 5. Installer les dépendances
-```bash
-flutter pub get
-```
+## Contributing & Support
 
-### 6. Lancer l'application
-```bash
-flutter run
-```
+Contributions, bug reports, and feature requests are welcome — please see [`CONTRIBUTING.md`](CONTRIBUTING.md) and open an issue on [GitHub Issues](https://github.com/tahaarrr/macrographique/issues).
 
-### 7. Générer l'APK de production
-```bash
-flutter build apk --release
-# APK généré dans : build/app/outputs/flutter-apk/app-release.apk
-```
+**Author:** Tahar Ayati ([ORCID: 0009-0008-8237-6605](https://orcid.org/0009-0008-8237-6605)) — Mechanical Testing Laboratory, ALTUMET, Réghaïa, Algiers, Algeria (`ayati.tahar@gmail.com`).
 
-## Personnalisation dynamique (logo, en-tête, mentions)
+## License
 
-Depuis l'écran d'accueil "Macrographique", appuyez sur l'icône ⚙️ (Paramètres)
-pour configurer, **sans toucher au code** :
-
-- le **logo** (photo prise sur place ou choisie dans la galerie)
-- le nom de la société et de l'unité (ex: Laboratoire Métallurgie & CND)
-- le nom et l'adresse du laboratoire, le lieu d'exécution des essais
-- la référence, la version et la date du document (ex: E10-P.LAB.02)
-- le texte de constat pré-rempli pour les nouveaux rapports
-- les deux mentions légales en bas de page
-
-Ces valeurs sont stockées localement (via `shared_preferences`) et injectées
-automatiquement dans **tous** les PDF générés par la suite — aucune donnée
-n'est codée en dur dans l'application.
-
-## Les données sont-elles modifiables ?
-
-Oui, à deux niveaux :
-1. **Chaque rapport** (client, dates, échantillons, photos…) peut être modifié
-   ou supprimé à tout moment depuis son écran de détail.
-2. **L'en-tête/l'identité de l'entreprise** (logo, adresses, mentions) est
-   modifiable à tout moment depuis l'écran Paramètres, et s'applique à tous
-   les rapports générés ensuite (les PDF déjà générés ne sont pas rétroactivement
-   modifiés, mais peuvent être régénérés en rappuyant sur "Générer & Partager").
-
-## Notes techniques
-
-- **Base de données** : deux tables SQLite, `rapports` (1) et `echantillons` (N),
-  liées par une clé étrangère `rapport_id` avec suppression en cascade.
-- **Photos** : copiées dans le dossier applicatif (`getApplicationDocumentsDirectory()/photos`)
-  pour rester disponibles même après suppression du fichier original (galerie/caméra).
-- **PDF** : généré à la demande avec le package `pdf`, reproduisant fidèlement
-  la structure du modèle (en-tête avec logo optionnel + référence document,
-  tableau d'informations, grille de photos par 4, texte de constat, tableau
-  de signatures, mentions légales). Le fichier est sauvegardé dans le
-  dossier documents de l'app puis proposé à l'aperçu/partage via `printing`
-  et `share_plus`.
-- **Aucune donnée n'est envoyée sur internet** : tout est stocké et généré
-  localement sur l'appareil.
-
-## Prochaines améliorations possibles
-- Export/sauvegarde de la base SQLite (backup/restauration)
-- Signature manuscrite tactile dans le tableau de signatures
-- Génération PDF multi-rapports groupés (comme le document source PV01–PV06)
-- Thème sombre / personnalisation des couleurs de l'entreprise
+Released under the [MIT License](LICENSE).
