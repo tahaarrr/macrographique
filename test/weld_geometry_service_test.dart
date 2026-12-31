@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:macrographique/services/weld_geometry_service.dart';
 
@@ -361,6 +363,85 @@ void main() {
       expect(ucItem.status, Api5lStatus.conditional);
       expect(ucItem.measuredMm, closeTo(0.5, 1e-4));
       expect(eval.overallStatus, Api5lStatus.fail);
+    });
+
+    test('epTiltDeg provides exact rotation invariance on a non-square image (aspect 1.6)', () {
+      const aspect = 1.6;
+      const tiltDeg = 12.0;
+      const rad = tiltDeg * math.pi / 180.0;
+      final cosT = math.cos(rad);
+      final sinT = math.sin(rad);
+      const center = Offset(0.5, 0.5);
+
+      // Rotates a normalized point around center in physical square-pixel space
+      Offset rot(Offset p) {
+        final dx = (p.dx - center.dx) * aspect;
+        final dy = p.dy - center.dy;
+        final rx = dx * cosT - dy * sinT;
+        final ry = dx * sinT + dy * cosT;
+        return Offset(center.dx + rx / aspect, center.dy + ry);
+      }
+
+      final baseInput = _makeInput(
+        epReelMm: 10.0,
+        imageAspect: aspect,
+        hiLoExtLeft: const Offset(0.18, 0.30),
+        hiLoExtRight: const Offset(0.82, 0.34),
+        undercutTop: const Offset(0.29, 0.30),
+        undercutBottom: const Offset(0.29, 0.32),
+      );
+      final mBase = WeldGeometryService.compute(baseInput);
+
+      final rotatedInput = WeldGeometryInput(
+        epTop: rot(baseInput.epTop),
+        epBottom: rot(baseInput.epBottom),
+        extTop: rot(baseInput.extTop),
+        extLeft: rot(baseInput.extLeft),
+        extRight: rot(baseInput.extRight),
+        extDeep: rot(baseInput.extDeep),
+        extFlankLeft1: rot(baseInput.extFlankLeft1),
+        extFlankLeft2: rot(baseInput.extFlankLeft2),
+        extFlankRight1: rot(baseInput.extFlankRight1),
+        extFlankRight2: rot(baseInput.extFlankRight2),
+        extCapFlankLeft1: rot(baseInput.extCapFlankLeft1),
+        extCapFlankLeft2: rot(baseInput.extCapFlankLeft2),
+        extCapFlankRight1: rot(baseInput.extCapFlankRight1),
+        extCapFlankRight2: rot(baseInput.extCapFlankRight2),
+        intBottom: rot(baseInput.intBottom),
+        intLeft: rot(baseInput.intLeft),
+        intRight: rot(baseInput.intRight),
+        intDeep: rot(baseInput.intDeep),
+        intFlankLeft1: rot(baseInput.intFlankLeft1),
+        intFlankLeft2: rot(baseInput.intFlankLeft2),
+        intFlankRight1: rot(baseInput.intFlankRight1),
+        intFlankRight2: rot(baseInput.intFlankRight2),
+        intCapFlankLeft1: rot(baseInput.intCapFlankLeft1),
+        intCapFlankLeft2: rot(baseInput.intCapFlankLeft2),
+        intCapFlankRight1: rot(baseInput.intCapFlankRight1),
+        intCapFlankRight2: rot(baseInput.intCapFlankRight2),
+        hiLoExtLeft: rot(baseInput.hiLoExtLeft!),
+        hiLoExtRight: rot(baseInput.hiLoExtRight!),
+        undercutTop: rot(baseInput.undercutTop!),
+        undercutBottom: rot(baseInput.undercutBottom!),
+        epReelMm: 10.0,
+        epTiltDeg: tiltDeg,
+        imageAspect: aspect,
+      );
+      final mRot = WeldGeometryService.compute(rotatedInput);
+
+      expect(mRot.epTiltDeg, closeTo(tiltDeg, 1e-6));
+      expect(mRot.surepExtMm, closeTo(mBase.surepExtMm, 0.01));
+      expect(mRot.surepIntMm, closeTo(mBase.surepIntMm, 0.01));
+      expect(mRot.largeurExtMm, closeTo(mBase.largeurExtMm, 0.01));
+      expect(mRot.penetrationExtMm, closeTo(mBase.penetrationExtMm, 0.01));
+      expect(mRot.penetrationIntMm, closeTo(mBase.penetrationIntMm, 0.01));
+      expect(mRot.interpenetrationSignedMm, closeTo(mBase.interpenetrationSignedMm, 0.01));
+      expect(mRot.desaxageMm, closeTo(mBase.desaxageMm, 0.01));
+      expect(mRot.areaExtTotalMm2, closeTo(mBase.areaExtTotalMm2, 0.05));
+      expect(mRot.dilutionExtPct, closeTo(mBase.dilutionExtPct!, 0.1));
+      expect(mRot.toeAngleExtLeftDeg, closeTo(mBase.toeAngleExtLeftDeg, 0.2));
+      expect(mRot.radialOffsetExtMm, closeTo(mBase.radialOffsetExtMm!, 0.01));
+      expect(mRot.undercutDepthMm, closeTo(mBase.undercutDepthMm!, 0.01));
     });
   });
 }

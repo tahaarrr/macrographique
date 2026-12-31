@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -443,6 +444,9 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
   Api5lProfile _api5lProfile = Api5lProfile.standard;
   bool _api5lIsPipeEnd = false;
 
+  // Inclinaison des lignes de référence d'épaisseur (degrés, + = sens horaire)
+  double _epTiltDeg = 0.0;
+
   double? get _specifiedThicknessMm {
     final nom = WeldGeometryService.parseDecimal(widget.initialEpNominale);
     if (nom != null && nom > 0) return nom;
@@ -532,6 +536,7 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
       undercutTop: _enableUndercut ? _undercutTop : null,
       undercutBottom: _enableUndercut ? _undercutBottom : null,
       epReelMm: epReelMm,
+      epTiltDeg: _epTiltDeg,
       imageAspect: _resolveImageAspect(canvasSize: canvasSize ?? _lastCanvasSize),
       imageWidthPx: _loadedUiImage?.width,
       imageHeightPx: _loadedUiImage?.height,
@@ -663,6 +668,9 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
           }
           if (data['api5lIsPipeEnd'] is bool) {
             _api5lIsPipeEnd = data['api5lIsPipeEnd'] as bool;
+          }
+          if (data['epTiltDeg'] is num) {
+            _epTiltDeg = (data['epTiltDeg'] as num).toDouble().clamp(-25.0, 25.0);
           }
           if (data['enableHiLo'] is bool) {
             _enableHiLo = data['enableHiLo'] as bool;
@@ -1595,6 +1603,7 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
                                     activeMode: _activeMode,
                                     showHandles: _showHandles,
                                     epReel: WeldGeometryService.parseDecimal(_epReelCtrl.text) ?? 0.0,
+                                    epTiltDeg: _epTiltDeg,
                                     imageRect: getFittedImageRect(size),
                                     strokeThickness: _repereThickness,
                                     repereTheme: _repereTheme,
@@ -2387,6 +2396,116 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
                   prefixIcon: Icons.straighten_rounded,
                   prefixColor: const Color(0xFFD97706),
                   onTap: () => setState(() => _activeMode = 'epaisseur'),
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFFBEB),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: const Color(0xFFFCD34D)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(Icons.rotate_right_rounded, size: 14, color: Color(0xFFD97706)),
+                          const SizedBox(width: 4),
+                          const Expanded(
+                            child: Text(
+                              'Inclinaison lignes ép. (θ)',
+                              style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: Color(0xFF92400E)),
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFD97706).withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              '${_epTiltDeg >= 0 ? "+" : ""}${_epTiltDeg.toStringAsFixed(1)}°',
+                              style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: Color(0xFF92400E)),
+                            ),
+                          ),
+                        ],
+                      ),
+                      SliderTheme(
+                        data: SliderTheme.of(context).copyWith(
+                          trackHeight: 3,
+                          thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
+                          overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
+                        ),
+                        child: Slider(
+                          value: _epTiltDeg.clamp(-20.0, 20.0),
+                          min: -20.0,
+                          max: 20.0,
+                          divisions: 400,
+                          activeColor: const Color(0xFFD97706),
+                          inactiveColor: const Color(0xFFFDE68A),
+                          onChanged: (val) {
+                            setState(() {
+                              _epTiltDeg = double.parse(val.toStringAsFixed(1));
+                              _activeMode = 'epaisseur';
+                              if (_lastCanvasSize != null) _recalculateFromHandles(_lastCanvasSize!);
+                            });
+                          },
+                        ),
+                      ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          TextButton(
+                            onPressed: () {
+                              setState(() {
+                                _epTiltDeg = (_epTiltDeg - 0.5).clamp(-20.0, 20.0);
+                                _activeMode = 'epaisseur';
+                                if (_lastCanvasSize != null) _recalculateFromHandles(_lastCanvasSize!);
+                              });
+                            },
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            child: const Text('−0,5°', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: Color(0xFF92400E))),
+                          ),
+                          TextButton(
+                            onPressed: _epTiltDeg == 0.0
+                                ? null
+                                : () {
+                                    setState(() {
+                                      _epTiltDeg = 0.0;
+                                      if (_lastCanvasSize != null) _recalculateFromHandles(_lastCanvasSize!);
+                                    });
+                                  },
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            child: const Text('0° (Reset)', style: TextStyle(fontSize: 10.5, color: Color(0xFF92400E))),
+                          ),
+                          TextButton(
+                            onPressed: () {
+                              setState(() {
+                                _epTiltDeg = (_epTiltDeg + 0.5).clamp(-20.0, 20.0);
+                                _activeMode = 'epaisseur';
+                                if (_lastCanvasSize != null) _recalculateFromHandles(_lastCanvasSize!);
+                              });
+                            },
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            child: const Text('+0,5°', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: Color(0xFF92400E))),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
                 if (_latestMetrics != null && !_latestMetrics!.isValidEpReel)
                   Padding(
@@ -3268,6 +3387,7 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
         activeMode: 'all',
         showHandles: false,
         epReel: WeldGeometryService.parseDecimal(_epReelCtrl.text) ?? 0.0,
+        epTiltDeg: _epTiltDeg,
         imageRect: Rect.fromLTWH(0, 0, w, h),
         strokeThickness: _repereThickness,
         repereTheme: _repereTheme,
@@ -3379,6 +3499,7 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
       'displayFilter': _displayFilter,
       'api5lProfile': _api5lProfile.name,
       'api5lIsPipeEnd': _api5lIsPipeEnd,
+      'epTiltDeg': _epTiltDeg,
       'enableHiLo': _enableHiLo,
       'hiLoExtLeft': _offsetToList(_hiLoExtLeft),
       'hiLoExtRight': _offsetToList(_hiLoExtRight),
@@ -3451,6 +3572,7 @@ class _WeldOverlayPainter extends CustomPainter {
   final String activeMode;
   final bool showHandles;
   final double epReel;
+  final double epTiltDeg;
   final Rect imageRect;
   final double strokeThickness;
   final String repereTheme;
@@ -3494,6 +3616,7 @@ class _WeldOverlayPainter extends CustomPainter {
     required this.activeMode,
     this.showHandles = true,
     required this.epReel,
+    this.epTiltDeg = 0.0,
     required this.imageRect,
     this.strokeThickness = 2.4,
     this.repereTheme = 'auto',
@@ -3593,10 +3716,26 @@ class _WeldOverlayPainter extends CustomPainter {
     // Règle Graduée Métallurgique (Visual Ruler Bar)
     _drawGraduatedRuler(canvas, size, pEpTop, pEpBottom);
 
-    // Lignes Épaisseur métal de base
+    // Lignes Épaisseur métal de base (inclinables de epTiltDeg autour du repère)
+    final tiltRad = epTiltDeg * (math.pi / 180.0);
+    final dirX = math.cos(tiltRad);
+    final dirY = math.sin(tiltRad);
+    final halfSpan = math.max(imageRect.width, imageRect.height) * 0.75;
+
+    (Offset, Offset) tiltedLineThrough(Offset anchor) {
+      final p1 = Offset(anchor.dx - dirX * halfSpan, anchor.dy - dirY * halfSpan);
+      final p2 = Offset(anchor.dx + dirX * halfSpan, anchor.dy + dirY * halfSpan);
+      return (p1, p2);
+    }
+
     if (showEp) {
-      canvas.drawLine(Offset(imageRect.left, pEpTop.dy), Offset(imageRect.right, pEpTop.dy), paintBase);
-      canvas.drawLine(Offset(imageRect.left, pEpBottom.dy), Offset(imageRect.right, pEpBottom.dy), paintBase);
+      canvas.save();
+      canvas.clipRect(imageRect);
+      final (tL, tR) = tiltedLineThrough(pEpTop);
+      final (bL, bR) = tiltedLineThrough(pEpBottom);
+      canvas.drawLine(tL, tR, paintBase);
+      canvas.drawLine(bL, bR, paintBase);
+      canvas.restore();
       if (showHandles) {
         _drawSolidWorksArrowHandle(canvas, pEpTop, AxisDirection.up, colorBase, sf);
         _drawSolidWorksArrowHandle(canvas, pEpBottom, AxisDirection.down, colorBase, sf);
@@ -3913,8 +4052,13 @@ class _WeldOverlayPainter extends CustomPainter {
           ..color = colorBase.withValues(alpha: 0.45)
           ..strokeWidth = (effThick * 0.6).clamp(0.9, 4.0)
           ..style = PaintingStyle.stroke;
-        _drawDashedLine(canvas, Offset(imageRect.left, pEpTop.dy), Offset(imageRect.right, pEpTop.dy), refEpPaint, dashLen: 8.0 * sf, gapLen: 6.0 * sf);
-        _drawDashedLine(canvas, Offset(imageRect.left, pEpBottom.dy), Offset(imageRect.right, pEpBottom.dy), refEpPaint, dashLen: 8.0 * sf, gapLen: 6.0 * sf);
+        canvas.save();
+        canvas.clipRect(imageRect);
+        final (tL, tR) = tiltedLineThrough(pEpTop);
+        final (bL, bR) = tiltedLineThrough(pEpBottom);
+        _drawDashedLine(canvas, tL, tR, refEpPaint, dashLen: 8.0 * sf, gapLen: 6.0 * sf);
+        _drawDashedLine(canvas, bL, bR, refEpPaint, dashLen: 8.0 * sf, gapLen: 6.0 * sf);
+        canvas.restore();
       }
 
       void drawClearHandle(Offset pt, Color color, String shortLbl) {

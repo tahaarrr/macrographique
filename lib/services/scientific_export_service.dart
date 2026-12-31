@@ -47,6 +47,7 @@ class ScientificExportService {
     'diametre_tube_mm',
     'ep_nominale_mm',
     'ep_reelle_mm',
+    'ep_tilt_deg',
     'grossissement',
     // Welding parameters & EN 1011-1 heat input
     'vitesse_m_min',
@@ -217,6 +218,7 @@ class ScientificExportService {
           _fmtNum(WeldGeometryService.parseDecimal(e.diametreTube), 2),
           _fmtNum(epNom, 2),
           _fmtNum(epReel, 3),
+          _fmtNum(_pickNum(metricsMap, 'epTiltDeg', 0.0), 2),
           _fmtNum(grossissement, 3),
           _fmtNum(v, 3),
           _fmtNum(uExt, 2),

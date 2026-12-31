@@ -146,6 +146,11 @@ class WeldGeometryInput {
   /// (no silent fallback value).
   final double? epReelMm;
 
+  /// Tilt angle (degrees) of the thickness reference lines relative to horizontal.
+  /// Positive = clockwise on screen. When non-zero, all metrics are computed in the
+  /// orthonormal local frame (tangent u, normal v) per API 5L Fig. 4 d).
+  final double epTiltDeg;
+
   /// Image aspect ratio (width / height). Must be > 0 for isotropic X scaling.
   final double imageAspect;
 
@@ -192,6 +197,7 @@ class WeldGeometryInput {
     this.undercutTop,
     this.undercutBottom,
     required this.epReelMm,
+    this.epTiltDeg = 0.0,
     this.imageAspect = 1.0,
     this.imageWidthPx,
     this.imageHeightPx,
@@ -205,6 +211,7 @@ class WeldGeometryMetrics {
   final bool isValidThicknessSpan;
   final bool getIsValid;
   final double epReelMm;
+  final double epTiltDeg;
   final double epNormH;
   final double scaleRealMmPerNormY;
   final double scaleRealMmPerNormX;
@@ -302,6 +309,7 @@ class WeldGeometryMetrics {
     required this.isValidThicknessSpan,
     required this.getIsValid,
     required this.epReelMm,
+    this.epTiltDeg = 0.0,
     required this.epNormH,
     required this.scaleRealMmPerNormY,
     required this.scaleRealMmPerNormX,
@@ -376,6 +384,7 @@ class WeldGeometryMetrics {
     return {
       'isValid': getIsValid,
       'epReelMm': r(epReelMm),
+      'epTiltDeg': r(epTiltDeg, 2),
       'scaleY_mmPerNorm': r(scaleRealMmPerNormY),
       'scaleX_mmPerNorm': r(scaleRealMmPerNormX),
       'resolutionX_mmPerPx': r(resolutionXmmPerPx, 5),
@@ -1002,19 +1011,97 @@ class WeldGeometryService {
     );
   }
 
+  /// Rotates a normalized coordinate into the local physical frame aligned with
+  /// [epTiltDeg] (tangent u, normal v) centered on [origin].
+  /// When [epTiltDeg] == 0, only X is scaled by [aspect] so behavior matches
+  /// the legacy horizontal calculation bit-for-bit.
+  static Offset _toLocalFrame(Offset p, Offset origin, double aspect, double cosT, double sinT) {
+    final dx = (p.dx - origin.dx) * aspect;
+    final dy = p.dy - origin.dy;
+    return Offset(dx * cosT + dy * sinT, -dx * sinT + dy * cosT);
+  }
+
+  /// Transforms a point from the rotated local physical frame back into normalized
+  /// image coordinates (0..1).
+  static Offset _fromLocalFrame(Offset local, Offset origin, double aspect, double cosT, double sinT) {
+    final dx = local.dx * cosT - local.dy * sinT;
+    final dy = local.dx * sinT + local.dy * cosT;
+    return Offset(origin.dx + dx / aspect, origin.dy + dy);
+  }
+
   /// Main entry point: computes all calibrated primary and derived metrics in one pass.
-  static WeldGeometryMetrics compute(WeldGeometryInput input) {
-    final epReelValid = input.epReelMm != null && input.epReelMm!.isFinite && input.epReelMm! > 0;
+  static WeldGeometryMetrics compute(WeldGeometryInput rawInput) {
+    final epReelValid = rawInput.epReelMm != null && rawInput.epReelMm!.isFinite && rawInput.epReelMm! > 0;
+    final safeAspect = (rawInput.imageAspect.isFinite && rawInput.imageAspect > 0) ? rawInput.imageAspect : 1.0;
+    final tiltDeg = rawInput.epTiltDeg.isFinite ? rawInput.epTiltDeg.clamp(-45.0, 45.0) : 0.0;
+    final hasTilt = tiltDeg.abs() > 1e-6;
+    final tiltRad = tiltDeg * (math.pi / 180.0);
+    final cosT = math.cos(tiltRad);
+    final sinT = math.sin(tiltRad);
+    final origin = rawInput.epTop;
+
+    // Project all handles into the tilted orthonormal frame (u = tangent, v = normal).
+    // In this frame, thickness lines are horizontal and scale is strictly isotropic (aspect = 1.0).
+    WeldGeometryInput input;
+    if (hasTilt) {
+      Offset t(Offset p) => _toLocalFrame(p, origin, safeAspect, cosT, sinT);
+      Offset? tn(Offset? p) => p == null ? null : t(p);
+      input = WeldGeometryInput(
+        epTop: t(rawInput.epTop),
+        epBottom: t(rawInput.epBottom),
+        extTop: t(rawInput.extTop),
+        extLeft: t(rawInput.extLeft),
+        extRight: t(rawInput.extRight),
+        extDeep: t(rawInput.extDeep),
+        extFlankLeft1: t(rawInput.extFlankLeft1),
+        extFlankLeft2: t(rawInput.extFlankLeft2),
+        extFlankRight1: t(rawInput.extFlankRight1),
+        extFlankRight2: t(rawInput.extFlankRight2),
+        extCapFlankLeft1: t(rawInput.extCapFlankLeft1),
+        extCapFlankLeft2: t(rawInput.extCapFlankLeft2),
+        extCapFlankRight1: t(rawInput.extCapFlankRight1),
+        extCapFlankRight2: t(rawInput.extCapFlankRight2),
+        intBottom: t(rawInput.intBottom),
+        intLeft: t(rawInput.intLeft),
+        intRight: t(rawInput.intRight),
+        intDeep: t(rawInput.intDeep),
+        intFlankLeft1: t(rawInput.intFlankLeft1),
+        intFlankLeft2: t(rawInput.intFlankLeft2),
+        intFlankRight1: t(rawInput.intFlankRight1),
+        intFlankRight2: t(rawInput.intFlankRight2),
+        intCapFlankLeft1: t(rawInput.intCapFlankLeft1),
+        intCapFlankLeft2: t(rawInput.intCapFlankLeft2),
+        intCapFlankRight1: t(rawInput.intCapFlankRight1),
+        intCapFlankRight2: t(rawInput.intCapFlankRight2),
+        manualInterLeft: tn(rawInput.manualInterLeft),
+        manualInterRight: tn(rawInput.manualInterRight),
+        hiLoExtLeft: tn(rawInput.hiLoExtLeft),
+        hiLoExtRight: tn(rawInput.hiLoExtRight),
+        hiLoIntLeft: tn(rawInput.hiLoIntLeft),
+        hiLoIntRight: tn(rawInput.hiLoIntRight),
+        undercutTop: tn(rawInput.undercutTop),
+        undercutBottom: tn(rawInput.undercutBottom),
+        epReelMm: rawInput.epReelMm,
+        epTiltDeg: tiltDeg,
+        imageAspect: 1.0,
+        imageWidthPx: rawInput.imageWidthPx,
+        imageHeightPx: rawInput.imageHeightPx,
+        pdfImageHeightMm: rawInput.pdfImageHeightMm,
+      );
+    } else {
+      input = rawInput;
+    }
+
+    final workAspect = hasTilt ? 1.0 : safeAspect;
     final epNormH = (input.epBottom.dy - input.epTop.dy).abs();
     final spanValid = epNormH > 0.005;
     final isValid = epReelValid && spanValid;
 
     final safeEpReel = epReelValid ? input.epReelMm! : 0.0;
     final safeNormH = epNormH > 0.0001 ? epNormH : 0.0001;
-    final safeAspect = (input.imageAspect.isFinite && input.imageAspect > 0) ? input.imageAspect : 1.0;
 
     final scaleY = isValid ? (safeEpReel / safeNormH) : 0.0;
-    final scaleX = isValid ? (scaleY * safeAspect) : 0.0;
+    final scaleX = isValid ? (scaleY * workAspect) : 0.0;
 
     // Optional printed paper calibration
     final double? epPhotoPapierMm =
@@ -1025,11 +1112,11 @@ class WeldGeometryService {
         (epPhotoPapierMm != null && safeEpReel > 0) ? (epPhotoPapierMm / safeEpReel) : null;
 
     // Optional real spatial resolution (ISO 17025)
-    final double? resY = (isValid && input.imageHeightPx != null && input.imageHeightPx! > 0)
-        ? (scaleY / input.imageHeightPx!)
+    final double? resY = (isValid && rawInput.imageHeightPx != null && rawInput.imageHeightPx! > 0)
+        ? (scaleY / rawInput.imageHeightPx!)
         : null;
-    final double? resX = (isValid && input.imageWidthPx != null && input.imageWidthPx! > 0)
-        ? (scaleX / input.imageWidthPx!)
+    final double? resX = (isValid && rawInput.imageWidthPx != null && rawInput.imageWidthPx! > 0)
+        ? ((scaleY * safeAspect) / rawInput.imageWidthPx!)
         : null;
     final double? unc1Px = (resX != null && resY != null) ? math.max(resX, resY) : null;
     final double? unc2Px = unc1Px != null ? unc1Px * 2.0 : null;
@@ -1268,9 +1355,10 @@ class WeldGeometryService {
       isValidThicknessSpan: spanValid,
       getIsValid: isValid,
       epReelMm: safeEpReel,
+      epTiltDeg: tiltDeg,
       epNormH: safeNormH,
       scaleRealMmPerNormY: scaleY,
-      scaleRealMmPerNormX: scaleX,
+      scaleRealMmPerNormX: hasTilt ? (scaleY * safeAspect) : scaleX,
       epPhotoPapierMm: epPhotoPapierMm,
       grossissement: grossissement,
       resolutionXmmPerPx: resX,
@@ -1289,8 +1377,8 @@ class WeldGeometryService {
       interpenetrationMm: interpenetrationMm,
       actualOverlapDepthMm: actualOverlapDepthMm,
       overlapAreaMm2: overlapAreaMm2,
-      interLeft: interLeft,
-      interRight: interRight,
+      interLeft: hasTilt ? _fromLocalFrame(interLeft, origin, safeAspect, cosT, sinT) : interLeft,
+      interRight: hasTilt ? _fromLocalFrame(interRight, origin, safeAspect, cosT, sinT) : interRight,
       yExtTargetNorm: yExtTargetNorm,
       yIntTargetNorm: yIntTargetNorm,
       xExtLNorm: xExtL,
