@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use this software in your research, please cite it using the metadata below."
+title: "Macrographique"
+abstract: "An offline-first, cross-platform tool for vector-based weld macrographic metrology, tilt-compensated cubic-Bézier modeling, and automated API Specification 5L (46th Ed.) compliance evaluation."
+authors:
+  - family-names: "Ayati"
+    given-names: "Tahar"
+    email: "ayati.tahar@gmail.com"
+    affiliation: "Laboratoire d'Essais Mécaniques, ALTUMET"
+version: "1.2.2"
+date-released: "2026-12-31"
+license: "MIT"
+repository-code: "https://github.com/tahaarrr/macrographique"
+url: "https://tahaarrr.github.io/macrographique/"
+keywords:
+  - "weld macrography"
+  - "API 5L"
+  - "submerged arc welding"
+  - "cubic Bezier"
+  - "digital metrology"
+  - "ISO 17025"
+  - "Flutter"
