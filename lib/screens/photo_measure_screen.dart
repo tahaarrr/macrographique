@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import '../services/weld_geometry_service.dart';
 import '../theme/app_theme.dart';
 
 class PhotoMeasureResult {
@@ -417,6 +418,62 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
   // Option pour dessiner les repères sur l'image sauvegardée du PV
   bool _exportAnnotatedPhoto = true;
 
+  // Dernières métriques calculées par le moteur unique WeldGeometryService
+  WeldGeometryMetrics? _latestMetrics;
+
+  double _resolveImageAspect({Size? canvasSize}) {
+    if (_loadedUiImage != null && _loadedUiImage!.height > 0) {
+      return _loadedUiImage!.width / _loadedUiImage!.height;
+    }
+    if (canvasSize != null) {
+      final imageRect = getFittedImageRect(canvasSize);
+      if (imageRect.width > 0 && imageRect.height > 0) {
+        return imageRect.width / imageRect.height;
+      }
+    }
+    return 1.0;
+  }
+
+  WeldGeometryMetrics _computeCurrentMetrics({Size? canvasSize, bool includePdf = true}) {
+    final epReelMm = WeldGeometryService.parseDecimal(_epReelCtrl.text);
+    final input = WeldGeometryInput(
+      epTop: _epTop,
+      epBottom: _epBottom,
+      extTop: _extTop,
+      extLeft: _extLeft,
+      extRight: _extRight,
+      extDeep: _extDeep,
+      extFlankLeft1: _effectiveExtFlankLeft1,
+      extFlankLeft2: _effectiveExtFlankLeft2,
+      extFlankRight1: _effectiveExtFlankRight1,
+      extFlankRight2: _effectiveExtFlankRight2,
+      extCapFlankLeft1: _effectiveExtCapFlankLeft1,
+      extCapFlankLeft2: _effectiveExtCapFlankLeft2,
+      extCapFlankRight1: _effectiveExtCapFlankRight1,
+      extCapFlankRight2: _effectiveExtCapFlankRight2,
+      intBottom: _intBottom,
+      intLeft: _intLeft,
+      intRight: _intRight,
+      intDeep: _intDeep,
+      intFlankLeft1: _effectiveIntFlankLeft1,
+      intFlankLeft2: _effectiveIntFlankLeft2,
+      intFlankRight1: _effectiveIntFlankRight1,
+      intFlankRight2: _effectiveIntFlankRight2,
+      intCapFlankLeft1: _effectiveIntCapFlankLeft1,
+      intCapFlankLeft2: _effectiveIntCapFlankLeft2,
+      intCapFlankRight1: _effectiveIntCapFlankRight1,
+      intCapFlankRight2: _effectiveIntCapFlankRight2,
+      manualInterLeft: _manualInterLeft,
+      manualInterRight: _manualInterRight,
+      epReelMm: epReelMm,
+      imageAspect: _resolveImageAspect(canvasSize: canvasSize ?? _lastCanvasSize),
+      imageWidthPx: _loadedUiImage?.width,
+      imageHeightPx: _loadedUiImage?.height,
+      pdfImageHeightMm: includePdf ? _getPdfImageHeightMm() : null,
+    );
+    return WeldGeometryService.compute(input);
+  }
+
   static List<double>? _offsetToList(Offset? o) => o == null ? null : [o.dx, o.dy];
   static Offset? _listToOffset(dynamic list) {
     if (list is List && list.length >= 2) {
@@ -789,141 +846,63 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
   void _recalculateFromHandles(Size size, {String? triggerSource}) {
     _lastCanvasSize = size;
 
-    // Calcul du rectangle réel de l'image sur l'écran (BoxFit.contain)
-    final imageRect = getFittedImageRect(size);
-    final imgH = imageRect.height > 0 ? imageRect.height : size.height;
-    final imgW = imageRect.width > 0 ? imageRect.width : size.width;
-    final imageAspect = (imgW > 0 && imgH > 0) ? imgW / imgH : 1.0;
+    final metrics = _computeCurrentMetrics(canvasSize: size);
+    _latestMetrics = metrics;
 
-    // Épaisseur normalisée (0.0 - 1.0) entre les deux poignées jaunes sur l'image
-    double epNormH = (_epBottom.dy - _epTop.dy).abs();
-    if (epNormH < 0.001) epNormH = 0.001;
-
-    // Hauteur physique de l'image sur le papier A4 imprimé (en mm)
-    final double pdfImageHeightMm = _getPdfImageHeightMm();
-
-    final epReelMm = double.tryParse(_epReelCtrl.text.replaceAll(',', '.')) ?? 11.0;
-
-    if (epNormH > 0.005 && epReelMm > 0) {
-      if (triggerSource == 'epMesureePhoto') {
-        // L'utilisateur saisit directement l'épaisseur tôle mesurée avec sa règle sur le papier (ex: 13.5 mm)
-        final epPhotoVal = double.tryParse(_epMesureePhotoCtrl.text.replaceAll(',', '.')) ?? epReelMm;
-        final calcG = epPhotoVal / epReelMm;
-
-        _isUpdatingFromScript = true;
-        _grossissementCtrl.text = calcG.toStringAsFixed(2).replaceAll('.', ',');
-        _isUpdatingFromScript = false;
-      } else if (triggerSource == 'grossissement') {
-        // L'utilisateur saisit directement le grossissement (G)
-        final gCurrent = double.tryParse(_grossissementCtrl.text.replaceAll(' FOIS', '').replaceAll('x', '').replaceAll(',', '.').trim()) ?? 1.0;
-        final epPhotoVal = gCurrent * epReelMm;
-
-        _isUpdatingFromScript = true;
-        _epMesureePhotoCtrl.text = epPhotoVal.toStringAsFixed(2).replaceAll('.', ',');
-        _isUpdatingFromScript = false;
-      } else {
-        // Déplacement des poignées sur l'image OU modification de Épaisseur Réelle
-        // 1. Épaisseur sur le papier imprimé (mm) = fraction de hauteur × hauteur de l'image dans le PDF
-        final calcEpPhoto = epNormH * pdfImageHeightMm;
-        // 2. Grossissement G = Épaisseur sur photo imprimée / Épaisseur réelle de la tôle
-        final calcG = calcEpPhoto / epReelMm;
-
-        _isUpdatingFromScript = true;
-        _epMesureePhotoCtrl.text = calcEpPhoto.toStringAsFixed(2).replaceAll('.', ',');
-        _grossissementCtrl.text = calcG.toStringAsFixed(2).replaceAll('.', ',');
-        _isUpdatingFromScript = false;
+    // Étalonnage invalide (épaisseur réelle absente / <= 0 ou repères trop proches)
+    // Aucune valeur de secours silencieuse (type 11.0) pour conformité ISO 17025.
+    if (!metrics.getIsValid) {
+      if (triggerSource == null) return;
+      if (!metrics.isValidEpReel) {
+        return;
       }
-
-      // ── ÉCHELLE RÉELLE D'ÉTALONNAGE DE LA SOUDURE selon API 5L ──────────────
-      // Principe : l'étalon est l'épaisseur réelle de la tôle (epReelMm)
-      // 1 unité Y normalisée = (epReelMm / epNormH) mm réels
-      final scaleRealMmPerNormY = epReelMm / epNormH;
-      // Distances horizontales X (pixels carrés → isotrope) :
-      final scaleRealMmPerNormX = scaleRealMmPerNormY * imageAspect;
-
-      _isUpdatingFromScript = true;
-
-      // ── API 5L § 9.11 / Figure 4 ─────────────────────────────────────────
-      // 1. Surépaisseur (Height of weld bead - API 5L Fig.4 repères 1 et 2)
-      //    = distance verticale entre la surface de la tôle et le sommet du cordon
-      final sExtMm = (_epTop.dy - _extTop.dy).abs() * scaleRealMmPerNormY;
-      final sIntMm = (_intBottom.dy - _epBottom.dy).abs() * scaleRealMmPerNormY;
-      _surepExtCtrl.text = sExtMm.toStringAsFixed(2).replaceAll('.', ',');
-      _surepIntCtrl.text = sIntMm.toStringAsFixed(2).replaceAll('.', ',');
-
-      // ── API 5L § 9.11 / Figure 4 ─────────────────────────────────────────
-      // 2. Largeur du cordon (Width of weld bead)
-      final lExtMm = (_extRight.dx - _extLeft.dx).abs() * scaleRealMmPerNormX;
-      final lIntMm = (_intRight.dx - _intLeft.dx).abs() * scaleRealMmPerNormX;
-      _largeurExtCtrl.text = lExtMm.toStringAsFixed(2).replaceAll('.', ',');
-      _largeurIntCtrl.text = lIntMm.toStringAsFixed(2).replaceAll('.', ',');
-
-      // ── API 5L § 9.11 / Figure 4 ─────────────────────────────────────────
-      // 3. Pénétration (Depth of fusion)
-      //    EXT : profondeur de fusion du cordon EXT dans la tôle (depuis surface EXT _epTop)
-      //    INT : profondeur de fusion du cordon INT dans la tôle (depuis surface INT _epBottom)
-      final pExtMm = (_extDeep.dy - _epTop.dy).abs() * scaleRealMmPerNormY;
-      final pIntMm = (_epBottom.dy - _intDeep.dy).abs() * scaleRealMmPerNormY;
-      _pExtMmCtrl.text = pExtMm.toStringAsFixed(2).replaceAll('.', ',');
-      _pIntMmCtrl.text = pIntMm.toStringAsFixed(2).replaceAll('.', ',');
-
-      // Pénétration en % de l'épaisseur réelle de la tôle (API 5L)
-      final pExtPct = (pExtMm / epReelMm) * 100.0;
-      final pIntPct = (pIntMm / epReelMm) * 100.0;
-      _pExtPctCtrl.text = pExtPct.toStringAsFixed(2).replaceAll('.', ',');
-      _pIntPctCtrl.text = pIntPct.toStringAsFixed(2).replaceAll('.', ',');
-
-      // ── 4. Interpénétration (Overlap / Recouvrement des deux cordons dans l'épaisseur) ─
-      //    Interpénétration = (Profondeur EXT + Profondeur INT) - Épaisseur Réelle
-      final interpValMm = (pExtMm + pIntMm) - epReelMm;
-      final interpMm = interpValMm > 0 ? interpValMm : 0.0;
-      _interpCtrl.text = interpMm.toStringAsFixed(2).replaceAll('.', ',');
-
-      // ── API 5L § 9.10.2 / Figure 4 c) — DÉSAXAGE (Misalignment) ─────────
-      // M1, M2 : milieux de deux lignes parallèles à la surface passant par
-      //          les INTERSECTIONS des lignes de fusion EXT et INT
-      final pInt1 = _effectiveInterLeft;
-      final pInt2 = _effectiveInterRight;
-
-      // L'intersection supérieure correspond à la pénétration EXT dans INT
-      // L'intersection inférieure correspond à la pénétration INT dans EXT
-      final yExtTarget = pInt1.dy < pInt2.dy ? pInt1.dy : pInt2.dy;
-      final yIntTarget = pInt1.dy > pInt2.dy ? pInt1.dy : pInt2.dy;
-
-      // M1 : milieu exact de la ligne traversant le cordon EXT (de fusion à fusion) à yExtTarget
-      final (xExtL, xExtR) = _evalBeadEndpointsAtY(
-        yTarget: yExtTarget,
-        toeLeft: _extLeft,
-        flankLeft1: _effectiveExtFlankLeft1,
-        flankLeft2: _effectiveExtFlankLeft2,
-        deep: _extDeep,
-        flankRight1: _effectiveExtFlankRight1,
-        flankRight2: _effectiveExtFlankRight2,
-        toeRight: _extRight,
-      );
-      final xM1Norm = (xExtL + xExtR) / 2.0;
-
-      // M2 : milieu exact de la ligne traversant le cordon INT (de fusion à fusion) à yIntTarget
-      final (xIntL, xIntR) = _evalBeadEndpointsAtY(
-        yTarget: yIntTarget,
-        toeLeft: _intLeft,
-        flankLeft1: _effectiveIntFlankLeft1,
-        flankLeft2: _effectiveIntFlankLeft2,
-        deep: _intDeep,
-        flankRight1: _effectiveIntFlankRight1,
-        flankRight2: _effectiveIntFlankRight2,
-        toeRight: _intRight,
-      );
-      final xM2Norm = (xIntL + xIntR) / 2.0;
-
-      final desaxageMm = (xM1Norm - xM2Norm).abs() * scaleRealMmPerNormX;
-      _desaxageCtrl.text = desaxageMm.toStringAsFixed(2).replaceAll('.', ',');
-
-      _isUpdatingFromScript = false;
+      return;
     }
+
+    final epReelMm = metrics.epReelMm;
+    _isUpdatingFromScript = true;
+
+    if (triggerSource == 'epMesureePhoto') {
+      final epPhotoVal = WeldGeometryService.parseDecimal(_epMesureePhotoCtrl.text);
+      if (epPhotoVal != null && epPhotoVal > 0) {
+        final calcG = epPhotoVal / epReelMm;
+        _grossissementCtrl.text = WeldGeometryService.formatDecimal(calcG);
+      }
+    } else if (triggerSource == 'grossissement') {
+      final gCurrent = WeldGeometryService.parseDecimal(_grossissementCtrl.text);
+      if (gCurrent != null && gCurrent > 0) {
+        final epPhotoVal = gCurrent * epReelMm;
+        _epMesureePhotoCtrl.text = WeldGeometryService.formatDecimal(epPhotoVal);
+      }
+    } else {
+      if (metrics.epPhotoPapierMm != null) {
+        _epMesureePhotoCtrl.text = WeldGeometryService.formatDecimal(metrics.epPhotoPapierMm!);
+      }
+      if (metrics.grossissement != null) {
+        _grossissementCtrl.text = WeldGeometryService.formatDecimal(metrics.grossissement!);
+      }
+    }
+
+    // Valeurs signées : conserve le signe négatif si concavité / sous-épaisseur ou manque de pénétration
+    _surepExtCtrl.text = WeldGeometryService.formatDecimal(metrics.surepExtMm);
+    _surepIntCtrl.text = WeldGeometryService.formatDecimal(metrics.surepIntMm);
+    _largeurExtCtrl.text = WeldGeometryService.formatDecimal(metrics.largeurExtMm);
+    _largeurIntCtrl.text = WeldGeometryService.formatDecimal(metrics.largeurIntMm);
+    _pExtMmCtrl.text = WeldGeometryService.formatDecimal(metrics.penetrationExtMm);
+    _pIntMmCtrl.text = WeldGeometryService.formatDecimal(metrics.penetrationIntMm);
+    _pExtPctCtrl.text = WeldGeometryService.formatDecimal(metrics.penetrationExtPct);
+    _pIntPctCtrl.text = WeldGeometryService.formatDecimal(metrics.penetrationIntPct);
+
+    // Interpénétration : affiche la valeur signée réelle (négative = ligament non fondu)
+    _interpCtrl.text = WeldGeometryService.formatDecimal(metrics.interpenetrationSignedMm);
+
+    // Désaxage (API 5L § 9.10.2 / Figure 4c)
+    _desaxageCtrl.text = WeldGeometryService.formatDecimal(metrics.desaxageMm);
+
+    _isUpdatingFromScript = false;
   }
 
-  /// Calcule les 2 intersections des lignes de fusion EXT et INT (Bézier cubique avec 2 points de contrôle par flanc)
+  /// Délègue au moteur unifié [WeldGeometryService.computeFusionIntersectionsNorm]
   static List<Offset> _computeFusionIntersectionsNorm({
     required Offset extLeft,
     required Offset extFlankLeft1,
@@ -939,115 +918,23 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
     required Offset intFlankRight1,
     required Offset intFlankRight2,
     required Offset intDeep,
-  }) {
-    Offset evalCubic(Offset p0, Offset p1, Offset p2, Offset p3, double u) {
-      final iu = 1.0 - u;
-      return Offset(
-        iu * iu * iu * p0.dx + 3 * iu * iu * u * p1.dx + 3 * iu * u * u * p2.dx + u * u * u * p3.dx,
-        iu * iu * iu * p0.dy + 3 * iu * iu * u * p1.dy + 3 * iu * u * u * p2.dy + u * u * u * p3.dy,
+  }) =>
+      WeldGeometryService.computeFusionIntersectionsNorm(
+        extLeft: extLeft,
+        extFlankLeft1: extFlankLeft1,
+        extFlankLeft2: extFlankLeft2,
+        extRight: extRight,
+        extFlankRight1: extFlankRight1,
+        extFlankRight2: extFlankRight2,
+        extDeep: extDeep,
+        intLeft: intLeft,
+        intFlankLeft1: intFlankLeft1,
+        intFlankLeft2: intFlankLeft2,
+        intRight: intRight,
+        intFlankRight1: intFlankRight1,
+        intFlankRight2: intFlankRight2,
+        intDeep: intDeep,
       );
-    }
-
-    Offset evalExt(double t) {
-      if (t <= 0.5) {
-        return evalCubic(extLeft, extFlankLeft1, extFlankLeft2, extDeep, t * 2.0);
-      } else {
-        return evalCubic(extDeep, extFlankRight1, extFlankRight2, extRight, (t - 0.5) * 2.0);
-      }
-    }
-
-    Offset evalInt(double t) {
-      if (t <= 0.5) {
-        return evalCubic(intLeft, intFlankLeft1, intFlankLeft2, intDeep, t * 2.0);
-      } else {
-        return evalCubic(intDeep, intFlankRight1, intFlankRight2, intRight, (t - 0.5) * 2.0);
-      }
-    }
-
-    Offset? leftInt;
-    double minLeftDist = double.infinity;
-    for (int i = 0; i <= 100; i++) {
-      final t = (i / 100.0) * 0.5;
-      final pE = evalExt(t);
-      for (int j = 0; j <= 100; j++) {
-        final u = (j / 100.0) * 0.5;
-        final pI = evalInt(u);
-        final d = (pE.dx - pI.dx) * (pE.dx - pI.dx) + (pE.dy - pI.dy) * (pE.dy - pI.dy);
-        if (d < minLeftDist) {
-          minLeftDist = d;
-          leftInt = Offset((pE.dx + pI.dx) / 2, (pE.dy + pI.dy) / 2);
-        }
-      }
-    }
-
-    Offset? rightInt;
-    double minRightDist = double.infinity;
-    for (int i = 0; i <= 100; i++) {
-      final t = 0.5 + (i / 100.0) * 0.5;
-      final pE = evalExt(t);
-      for (int j = 0; j <= 100; j++) {
-        final u = 0.5 + (j / 100.0) * 0.5;
-        final pI = evalInt(u);
-        final d = (pE.dx - pI.dx) * (pE.dx - pI.dx) + (pE.dy - pI.dy) * (pE.dy - pI.dy);
-        if (d < minRightDist) {
-          minRightDist = d;
-          rightInt = Offset((pE.dx + pI.dx) / 2, (pE.dy + pI.dy) / 2);
-        }
-      }
-    }
-
-    final fallbackY = (extDeep.dy + intDeep.dy) / 2.0;
-    final fallbackLeft = Offset((extLeft.dx + intLeft.dx) / 2.0, fallbackY);
-    final fallbackRight = Offset((extRight.dx + intRight.dx) / 2.0, fallbackY);
-
-    return [leftInt ?? fallbackLeft, rightInt ?? fallbackRight];
-  }
-
-  /// Calcule les coordonnées X gauche et droite exactes d'un cordon à la hauteur Y demandée
-  static (double, double) _evalBeadEndpointsAtY({
-    required double yTarget,
-    required Offset toeLeft,
-    required Offset flankLeft1,
-    required Offset flankLeft2,
-    required Offset deep,
-    required Offset flankRight1,
-    required Offset flankRight2,
-    required Offset toeRight,
-  }) {
-    Offset evalBranch(Offset p0, Offset p1, Offset p2, Offset p3, double u) {
-      final iu = 1.0 - u;
-      return Offset(
-        iu * iu * iu * p0.dx + 3 * iu * iu * u * p1.dx + 3 * iu * u * u * p2.dx + u * u * u * p3.dx,
-        iu * iu * iu * p0.dy + 3 * iu * iu * u * p1.dy + 3 * iu * u * u * p2.dy + u * u * u * p3.dy,
-      );
-    }
-
-    double bestXLeft = toeLeft.dx;
-    double minLeftDist = double.infinity;
-    for (int i = 0; i <= 100; i++) {
-      final u = i / 100.0;
-      final pt = evalBranch(toeLeft, flankLeft1, flankLeft2, deep, u);
-      final dist = (pt.dy - yTarget).abs();
-      if (dist < minLeftDist) {
-        minLeftDist = dist;
-        bestXLeft = pt.dx;
-      }
-    }
-
-    double bestXRight = toeRight.dx;
-    double minRightDist = double.infinity;
-    for (int i = 0; i <= 100; i++) {
-      final u = i / 100.0;
-      final pt = evalBranch(deep, flankRight1, flankRight2, toeRight, u);
-      final dist = (pt.dy - yTarget).abs();
-      if (dist < minRightDist) {
-        minRightDist = dist;
-        bestXRight = pt.dx;
-      }
-    }
-
-    return (bestXLeft < bestXRight ? bestXLeft : bestXRight, bestXLeft > bestXRight ? bestXLeft : bestXRight);
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -1727,57 +1614,48 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
   }
 
   void _showCalculationVerificationDialog() {
-    final epReelMm = double.tryParse(_epReelCtrl.text.replaceAll(',', '.')) ?? 11.0;
-    final epNormH = (_epBottom.dy - _epTop.dy).abs().clamp(0.0001, 1.0);
-    final imageAspect = (_loadedUiImage != null && _loadedUiImage!.height > 0)
-        ? _loadedUiImage!.width / _loadedUiImage!.height
-        : 1.0;
-    final scaleRealMmPerNormY = epReelMm / epNormH;
-    final scaleRealMmPerNormX = scaleRealMmPerNormY * imageAspect;
+    final metrics = _computeCurrentMetrics(canvasSize: _lastCanvasSize);
+    _latestMetrics = metrics;
+
+    if (!metrics.getIsValid) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            !metrics.isValidEpReel
+                ? '⚠️ Épaisseur réelle invalide ou manquante (doit être > 0 mm).'
+                : '⚠️ Repères jaunes d\'épaisseur trop rapprochés pour calibrer.',
+          ),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+      return;
+    }
+
+    final epReelMm = metrics.epReelMm;
+    final epNormH = metrics.epNormH;
+    final scaleRealMmPerNormY = metrics.scaleRealMmPerNormY;
+    final scaleRealMmPerNormX = metrics.scaleRealMmPerNormX;
 
     final pdfImageHeightMm = _getPdfImageHeightMm();
-    final epPhotoPapierMm = epNormH * pdfImageHeightMm;
-    final grossissement = (epReelMm > 0) ? (epPhotoPapierMm / epReelMm) : 1.0;
+    final epPhotoPapierMm = metrics.epPhotoPapierMm ?? 0.0;
+    final grossissement = metrics.grossissement ?? 1.0;
 
-    final sExtMm = (_epTop.dy - _extTop.dy).abs() * scaleRealMmPerNormY;
-    final sIntMm = (_intBottom.dy - _epBottom.dy).abs() * scaleRealMmPerNormY;
-    final lExtMm = (_extRight.dx - _extLeft.dx).abs() * scaleRealMmPerNormX;
-    final lIntMm = (_intRight.dx - _intLeft.dx).abs() * scaleRealMmPerNormX;
-    final pExtMm = (_extDeep.dy - _epTop.dy).abs() * scaleRealMmPerNormY;
-    final pIntMm = (_epBottom.dy - _intDeep.dy).abs() * scaleRealMmPerNormY;
+    final sExtMm = metrics.surepExtMm;
+    final sIntMm = metrics.surepIntMm;
+    final lExtMm = metrics.largeurExtMm;
+    final lIntMm = metrics.largeurIntMm;
+    final pExtMm = metrics.penetrationExtMm;
+    final pIntMm = metrics.penetrationIntMm;
+    final desaxageMm = metrics.desaxageMm;
+    final interpSignedMm = metrics.interpenetrationSignedMm;
 
-    final (xExtL, xExtR) = _evalBeadEndpointsAtY(
-      yTarget: _effectiveInterLeft.dy < _effectiveInterRight.dy ? _effectiveInterLeft.dy : _effectiveInterRight.dy,
-      toeLeft: _extLeft,
-      flankLeft1: _effectiveExtFlankLeft1,
-      flankLeft2: _effectiveExtFlankLeft2,
-      deep: _extDeep,
-      flankRight1: _effectiveExtFlankRight1,
-      flankRight2: _effectiveExtFlankRight2,
-      toeRight: _extRight,
-    );
-    final (xIntL, xIntR) = _evalBeadEndpointsAtY(
-      yTarget: _effectiveInterLeft.dy > _effectiveInterRight.dy ? _effectiveInterLeft.dy : _effectiveInterRight.dy,
-      toeLeft: _intLeft,
-      flankLeft1: _effectiveIntFlankLeft1,
-      flankLeft2: _effectiveIntFlankLeft2,
-      deep: _intDeep,
-      flankRight1: _effectiveIntFlankRight1,
-      flankRight2: _effectiveIntFlankRight2,
-      toeRight: _intRight,
-    );
-    final xM1Norm = (xExtL + xExtR) / 2.0;
-    final xM2Norm = (xIntL + xIntR) / 2.0;
-    final desaxageMm = (xM1Norm - xM2Norm).abs() * scaleRealMmPerNormX;
-    final interpMm = ((pExtMm + pIntMm) - epReelMm).clamp(0.0, 999.0);
-
-    Widget buildRow(String label, double valReelMm, {String? extra}) {
+    Widget buildRow(String label, double valReelMm, {String? extra, bool warn = false}) {
       final valPapierMm = valReelMm * grossissement;
       return Container(
         padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
         margin: const EdgeInsets.only(bottom: 4),
         decoration: BoxDecoration(
-          color: Colors.grey.withValues(alpha: 0.05),
+          color: warn ? Colors.red.withValues(alpha: 0.08) : Colors.grey.withValues(alpha: 0.05),
           borderRadius: BorderRadius.circular(6),
         ),
         child: Row(
@@ -1790,7 +1668,11 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
               flex: 3,
               child: Text(
                 '${valReelMm.toStringAsFixed(2)} mm ${extra ?? ""}',
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.primaryNavy),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: warn ? Colors.red.shade700 : AppTheme.primaryNavy,
+                ),
               ),
             ),
             Expanded(
@@ -1798,6 +1680,25 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
               child: Text(
                 '${valPapierMm.toStringAsFixed(2)} mm',
                 style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.indigo),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    Widget buildMetricLine(String label, String value, {bool warn = false}) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2.5),
+        child: Row(
+          children: [
+            Expanded(child: Text(label, style: const TextStyle(fontSize: 12))),
+            Text(
+              value,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+                color: warn ? Colors.red.shade700 : AppTheme.primaryNavy,
               ),
             ),
           ],
@@ -1814,7 +1715,7 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
               Icon(Icons.verified_rounded, color: Colors.green),
               SizedBox(width: 8),
               Expanded(
-                child: Text('Vérification & Justesse des Calculs (mm)',
+                child: Text('Vérification & Métrologie Avancée',
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
               ),
             ],
@@ -1825,6 +1726,39 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (metrics.hasLackOfFusion || metrics.hasConcaveCapExt || metrics.hasConcaveCapInt)
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      margin: const EdgeInsets.only(bottom: 10),
+                      decoration: BoxDecoration(
+                        color: Colors.red.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: Colors.red.shade300),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (metrics.hasLackOfFusion)
+                            Text(
+                              metrics.hasMisalignmentOverlapGap
+                                  ? '⚠️ Alerte désaxage : pExt+pInt > E_réel mais recouvrement 2D réel ≈ 0 mm².'
+                                  : '⚠️ Alerte manque de fusion : interpénétration signée = ${interpSignedMm.toStringAsFixed(2)} mm.',
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.red.shade800),
+                            ),
+                          if (metrics.hasConcaveCapExt)
+                            Text(
+                              '⚠️ Concavité / sous-épaisseur EXT : ${sExtMm.toStringAsFixed(2)} mm.',
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.red.shade800),
+                            ),
+                          if (metrics.hasConcaveCapInt)
+                            Text(
+                              '⚠️ Concavité / sous-épaisseur INT : ${sIntMm.toStringAsFixed(2)} mm.',
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.red.shade800),
+                            ),
+                        ],
+                      ),
+                    ),
+
                   // 1. Synthèse de l'étalonnage
                   Container(
                     padding: const EdgeInsets.all(12),
@@ -1837,7 +1771,7 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text(
-                          '1️⃣ Étalonnage Physique (Sur Photo / Écran) :',
+                          '1️⃣ Étalonnage Physique & Incertitude (ISO 17025) :',
                           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.primaryNavy),
                         ),
                         const SizedBox(height: 6),
@@ -1845,10 +1779,14 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
                             style: const TextStyle(fontSize: 12)),
                         Text('• Hauteur normalisée image (H_norm) = ${(epNormH * 100).toStringAsFixed(2)} % de la photo',
                             style: const TextStyle(fontSize: 12)),
-                        Text('• Échelle Verticale Sy = ${scaleRealMmPerNormY.toStringAsFixed(3)} mm / unité',
+                        Text('• Échelle Verticale Sy = ${scaleRealMmPerNormY.toStringAsFixed(3)} mm / unité | Sx = ${scaleRealMmPerNormX.toStringAsFixed(3)} mm / unité',
                             style: const TextStyle(fontSize: 12)),
-                        Text('• Échelle Horizontale Sx (isotrope) = ${scaleRealMmPerNormX.toStringAsFixed(3)} mm / unité',
-                            style: const TextStyle(fontSize: 12)),
+                        if (metrics.resolutionXmmPerPx != null && metrics.resolutionYmmPerPx != null)
+                          Text(
+                            '• Résolution optique = ${metrics.resolutionXmmPerPx!.toStringAsFixed(4)} × ${metrics.resolutionYmmPerPx!.toStringAsFixed(4)} mm/px'
+                            ' (±1 px = ±${metrics.uncertainty1PxMm!.toStringAsFixed(3)} mm)',
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                          ),
                       ],
                     ),
                   ),
@@ -1888,7 +1826,7 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
 
                   // 3. Tableau comparatif
                   const Text(
-                    '📊 Tableau de Comparaison des Cotes :',
+                    '📊 Tableau de Comparaison des Cotes (signées) :',
                     style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.primaryNavy),
                   ),
                   const SizedBox(height: 6),
@@ -1908,14 +1846,52 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
                   ),
                   const SizedBox(height: 4),
                   buildRow('Épaisseur Tôle', epReelMm),
-                  buildRow('Surépaisseur EXT', sExtMm),
-                  buildRow('Surépaisseur INT', sIntMm),
+                  buildRow('Surépaisseur EXT', sExtMm, warn: metrics.hasConcaveCapExt),
+                  buildRow('Surépaisseur INT', sIntMm, warn: metrics.hasConcaveCapInt),
                   buildRow('Largeur Cordon EXT', lExtMm),
                   buildRow('Largeur Cordon INT', lIntMm),
-                  buildRow('Pénétration EXT', pExtMm, extra: '(${(pExtMm / epReelMm * 100).toStringAsFixed(1)}%)'),
-                  buildRow('Pénétration INT', pIntMm, extra: '(${(pIntMm / epReelMm * 100).toStringAsFixed(1)}%)'),
-                  buildRow('Interpénétration', interpMm),
-                  buildRow('Désaxage (Misalignment)', desaxageMm),
+                  buildRow('Pénétration EXT', pExtMm, extra: '(${metrics.penetrationExtPct.toStringAsFixed(1)}%)', warn: metrics.hasInvalidPenetrationExt),
+                  buildRow('Pénétration INT', pIntMm, extra: '(${metrics.penetrationIntPct.toStringAsFixed(1)}%)', warn: metrics.hasInvalidPenetrationInt),
+                  buildRow('Interpénétration (signée)', interpSignedMm, warn: metrics.hasLackOfFusion),
+                  buildRow('Recouvrement 2D max', metrics.actualOverlapDepthMm, warn: metrics.actualOverlapDepthMm <= 0),
+                  buildRow('Désaxage (Misalignment)', desaxageMm, extra: '(${metrics.desaxagePct.toStringAsFixed(1)}% t)'),
+                  const SizedBox(height: 12),
+
+                  // 4. Indicateurs géométriques avancés (Zéro-clic / Publication scientifique)
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF3E8FF),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFFC084FC)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          '🔬 Métrologie Avancée (Aires, Dilution, Angles, Forme) :',
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF581C87)),
+                        ),
+                        const SizedBox(height: 6),
+                        buildMetricLine('Aire EXT (Chapeau / Fondue / Total)',
+                            '${metrics.areaExtCapMm2.toStringAsFixed(1)} / ${metrics.areaExtPenMm2.toStringAsFixed(1)} / ${metrics.areaExtTotalMm2.toStringAsFixed(1)} mm²'),
+                        buildMetricLine('Aire INT (Chapeau / Fondue / Total)',
+                            '${metrics.areaIntCapMm2.toStringAsFixed(1)} / ${metrics.areaIntPenMm2.toStringAsFixed(1)} / ${metrics.areaIntTotalMm2.toStringAsFixed(1)} mm²'),
+                        buildMetricLine('Aire recouvrement 2D réel (EXT ∩ INT)',
+                            '${metrics.overlapAreaMm2.toStringAsFixed(2)} mm²', warn: metrics.overlapAreaMm2 <= 0),
+                        buildMetricLine('Dilution apparente EXT / INT',
+                            '${metrics.dilutionExtPct != null ? "${metrics.dilutionExtPct!.toStringAsFixed(1)}%" : "—"} / ${metrics.dilutionIntPct != null ? "${metrics.dilutionIntPct!.toStringAsFixed(1)}%" : "—"}'),
+                        buildMetricLine('Angles raccordement EXT (G / D)',
+                            '${metrics.toeAngleExtLeftDeg.toStringAsFixed(1)}° / ${metrics.toeAngleExtRightDeg.toStringAsFixed(1)}°'),
+                        buildMetricLine('Angles raccordement INT (G / D)',
+                            '${metrics.toeAngleIntLeftDeg.toStringAsFixed(1)}° / ${metrics.toeAngleIntRightDeg.toStringAsFixed(1)}°'),
+                        buildMetricLine('Facteur de forme L/P (EXT / INT)',
+                            '${metrics.aspectRatioExt != null ? metrics.aspectRatioExt!.toStringAsFixed(2) : "—"} / ${metrics.aspectRatioInt != null ? metrics.aspectRatioInt!.toStringAsFixed(2) : "—"}'),
+                        buildMetricLine('Symétrie sommet (EXT / INT)',
+                            '${metrics.symmetryExtMm.toStringAsFixed(2)} / ${metrics.symmetryIntMm.toStringAsFixed(2)} mm'),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -2110,6 +2086,14 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
                   prefixColor: const Color(0xFFD97706),
                   onTap: () => setState(() => _activeMode = 'epaisseur'),
                 ),
+                if (_latestMetrics != null && !_latestMetrics!.isValidEpReel)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      '⚠️ Épaisseur réelle requise (> 0 mm) pour calibrer les mesures.',
+                      style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Colors.red.shade700),
+                    ),
+                  ),
               ],
             ),
             const SizedBox(height: 12),
@@ -2240,6 +2224,10 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
                     ),
                   ],
                 ),
+                if (_latestMetrics != null && _latestMetrics!.getIsValid) ...[
+                  const SizedBox(height: 8),
+                  _buildAdvancedMetricsCompact(_latestMetrics!),
+                ],
               ],
             ),
             const SizedBox(height: 16),
@@ -2291,6 +2279,63 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildAdvancedMetricsCompact(WeldGeometryMetrics m) {
+    Widget chip(String label, String value, {bool warn = false}) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+        decoration: BoxDecoration(
+          color: warn ? Colors.red.withValues(alpha: 0.1) : const Color(0xFFF3E8FF),
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(
+            color: warn ? Colors.red.shade300 : const Color(0xFFD8B4FE),
+            width: 0.8,
+          ),
+        ),
+        child: RichText(
+          text: TextSpan(
+            style: TextStyle(fontSize: 10.5, color: warn ? Colors.red.shade800 : const Color(0xFF581C87)),
+            children: [
+              TextSpan(text: '$label '),
+              TextSpan(text: value, style: const TextStyle(fontWeight: FontWeight.bold)),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 5,
+          runSpacing: 5,
+          children: [
+            chip('Aire ∩', '${m.overlapAreaMm2.toStringAsFixed(1)} mm²', warn: m.overlapAreaMm2 <= 0),
+            chip('Dil. EXT', m.dilutionExtPct != null ? '${m.dilutionExtPct!.toStringAsFixed(1)}%' : '—'),
+            chip('Dil. INT', m.dilutionIntPct != null ? '${m.dilutionIntPct!.toStringAsFixed(1)}%' : '—'),
+            chip('θ EXT', '${m.toeAngleExtLeftDeg.toStringAsFixed(0)}°/${m.toeAngleExtRightDeg.toStringAsFixed(0)}°'),
+            chip('L/P EXT', m.aspectRatioExt != null ? m.aspectRatioExt!.toStringAsFixed(2) : '—'),
+            chip('Désax.', '${m.desaxagePct.toStringAsFixed(1)}% t'),
+            if (m.uncertainty1PxMm != null)
+              chip('±1px', '${m.uncertainty1PxMm!.toStringAsFixed(3)} mm'),
+          ],
+        ),
+        if (m.hasLackOfFusion || m.hasConcaveCapExt || m.hasConcaveCapInt)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              m.hasMisalignmentOverlapGap
+                  ? '⚠️ Désaxage : recouvrement 2D nul malgré pExt+pInt > t.'
+                  : m.hasLackOfFusion
+                      ? '⚠️ Manque de fusion / interpénétration ≤ 0 mm.'
+                      : '⚠️ Concavité / sous-épaisseur détectée (< 0 mm).',
+              style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Colors.red.shade700),
+            ),
+          ),
+      ],
     );
   }
 
@@ -2861,8 +2906,9 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
       annotatedPath = rawPath;
     }
 
+    final finalMetrics = _computeCurrentMetrics(canvasSize: _lastCanvasSize);
     final measureDataMap = {
-      'version': 1,
+      'version': 2,
       'epTop': _offsetToList(_epTop),
       'epBottom': _offsetToList(_epBottom),
       'extTop': _offsetToList(_extTop),
@@ -2899,6 +2945,7 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
       'repereThickness': _repereThickness,
       'repereTheme': _repereTheme,
       'displayFilter': _displayFilter,
+      'metrics': finalMetrics.toScientificMap(),
     };
     final measureDataJson = jsonEncode(measureDataMap);
 
@@ -3248,7 +3295,7 @@ class _WeldOverlayPainter extends CustomPainter {
       final yExtPx = imageRect.top + yExtTargetNorm * imageRect.height;
       final yIntPx = imageRect.top + yIntTargetNorm * imageRect.height;
 
-      final (xExtLNorm, xExtRNorm) = _PhotoMeasureScreenState._evalBeadEndpointsAtY(
+      final (xExtLNorm, xExtRNorm) = WeldGeometryService.evalBeadEndpointsAtY(
         yTarget: yExtTargetNorm,
         toeLeft: extLeft,
         flankLeft1: extFlankLeft1,
@@ -3258,7 +3305,7 @@ class _WeldOverlayPainter extends CustomPainter {
         flankRight2: extFlankRight2,
         toeRight: extRight,
       );
-      final (xIntLNorm, xIntRNorm) = _PhotoMeasureScreenState._evalBeadEndpointsAtY(
+      final (xIntLNorm, xIntRNorm) = WeldGeometryService.evalBeadEndpointsAtY(
         yTarget: yIntTargetNorm,
         toeLeft: intLeft,
         flankLeft1: intFlankLeft1,
