@@ -9,6 +9,7 @@ authors:
     affiliation: "Laboratoire d'Essais Mécaniques, ALTUMET"
 version: "1.2.2"
 date-released: "2026-12-31"
+doi: "10.5281/zenodo.25849059"
 license: "MIT"
 repository-code: "https://github.com/tahaarrr/macrographique"
 url: "https://tahaarrr.github.io/macrographique/"

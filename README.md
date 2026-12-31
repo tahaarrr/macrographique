@@ -1,5 +1,9 @@
 # Macrographique — App Flutter (SQLite + PDF)
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25849059.svg)](https://doi.org/10.5281/zenodo.25849059)
+[![CI](https://github.com/tahaarrr/macrographique/actions/workflows/ci.yml/badge.svg)](https://github.com/tahaarrr/macrographique/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 Application multiplateforme (Flutter) permettant de **créer, sauvegarder et générer en PDF**
 des Rapports d'Essai Macrographiques, avec photos par échantillon, stockage local SQLite, et export PDF fidèle à la mise en page
 du modèle officiel.
