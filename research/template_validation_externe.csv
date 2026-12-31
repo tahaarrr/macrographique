@@ -1,0 +1,10 @@
+sample_id,pv_numero,echantillon_num,operator,replicate,ref_method,ref_ep_reelle_mm,ref_surep_ext_mm,ref_surep_int_mm,ref_largeur_ext_mm,ref_largeur_int_mm,ref_penetration_ext_mm,ref_penetration_int_mm,ref_desaxage_mm,ref_radial_offset_max_mm,ref_undercut_depth_mm,time_manual_sec,time_app_sec,manual_errors_count,app_errors_count,notes
+S01,PV_001,1,OpA,1,Stereomicroscope / ImageJ,,,,,,,,,,,,,Exemple à remplacer par tes mesures réelles
+S01,PV_001,1,OpA,2,Stereomicroscope / ImageJ,,,,,,,,,,,,,
+S01,PV_001,1,OpA,3,Stereomicroscope / ImageJ,,,,,,,,,,,,,
+S01,PV_001,1,OpB,1,Stereomicroscope / ImageJ,,,,,,,,,,,,,
+S01,PV_001,1,OpB,2,Stereomicroscope / ImageJ,,,,,,,,,,,,,
+S01,PV_001,1,OpB,3,Stereomicroscope / ImageJ,,,,,,,,,,,,,
+S01,PV_001,1,OpC,1,Stereomicroscope / ImageJ,,,,,,,,,,,,,
+S01,PV_001,1,OpC,2,Stereomicroscope / ImageJ,,,,,,,,,,,,,
+S01,PV_001,1,OpC,3,Stereomicroscope / ImageJ,,,,,,,,,,,,,
