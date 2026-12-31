@@ -1,11 +1,104 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
+/// API 5L 46th Ed. (2018) specification profile for radial offset limits.
+enum Api5lProfile {
+  /// Standard line pipe — Table 14 (§ 9.13.1)
+  standard,
+
+  /// Annex J Offshore service — Table J.5
+  annexJ,
+
+  /// Annex N Plastic-deformed/special service — Table N.5
+  annexN,
+}
+
+/// Evaluation status for an individual API 5L criterion.
+enum Api5lStatus {
+  pass,
+  fail,
+  conditional,
+  notMeasured,
+  invalidInput,
+}
+
+class Api5lCheckItem {
+  final String clause;
+  final String label;
+  final double? measuredMm;
+  final double? minAllowedMm;
+  final double? maxAllowedMm;
+  final Api5lStatus status;
+  final String note;
+
+  const Api5lCheckItem({
+    required this.clause,
+    required this.label,
+    this.measuredMm,
+    this.minAllowedMm,
+    this.maxAllowedMm,
+    required this.status,
+    this.note = '',
+  });
+
+  Map<String, dynamic> toMap() => {
+        'clause': clause,
+        'label': label,
+        'measuredMm': measuredMm,
+        'minAllowedMm': minAllowedMm,
+        'maxAllowedMm': maxAllowedMm,
+        'status': status.name,
+        'note': note,
+      };
+}
+
+class Api5lComplianceResult {
+  final Api5lProfile profile;
+  final bool isPipeEnd;
+  final bool usedNominalThickness;
+  final double referenceThicknessMm;
+  final double maxSurepExtMm;
+  final double maxSurepIntMm;
+  final double maxDesaxageMm;
+  final double maxRadialOffsetMm;
+  final Api5lStatus overallStatus;
+  final List<Api5lCheckItem> items;
+
+  const Api5lComplianceResult({
+    required this.profile,
+    required this.isPipeEnd,
+    required this.usedNominalThickness,
+    required this.referenceThicknessMm,
+    required this.maxSurepExtMm,
+    required this.maxSurepIntMm,
+    required this.maxDesaxageMm,
+    required this.maxRadialOffsetMm,
+    required this.overallStatus,
+    required this.items,
+  });
+
+  bool get isCompliant => overallStatus == Api5lStatus.pass;
+
+  Map<String, dynamic> toMap() => {
+        'profile': profile.name,
+        'isPipeEnd': isPipeEnd,
+        'usedNominalThickness': usedNominalThickness,
+        'referenceThicknessMm': referenceThicknessMm,
+        'maxSurepExtMm': maxSurepExtMm,
+        'maxSurepIntMm': maxSurepIntMm,
+        'maxDesaxageMm': maxDesaxageMm,
+        'maxRadialOffsetMm': maxRadialOffsetMm,
+        'overallStatus': overallStatus.name,
+        'items': items.map((e) => e.toMap()).toList(),
+      };
+}
+
 /// Pure, side-effect-free calculation engine for weld cross-section macrography.
 ///
-/// Centralizes calibration, API 5L / ISO 15614 measurements, signed defect detection,
-/// cubic Bézier intersection/endpoints, and derived scientific metrics (areas,
-/// dilution, toe angles, aspect ratio, symmetry, spatial resolution, heat input).
+/// Centralizes calibration, API 5L (46th Ed. 2018, § 9.10.2 / § 9.13 / § 10.2.5)
+/// & ISO 15614 measurements, signed defect detection, cubic Bézier intersection/endpoints,
+/// reliability checks, and derived scientific metrics (areas, dilution, toe angles,
+/// aspect ratio, symmetry, spatial resolution, heat input).
 class WeldGeometryInput {
   final Offset epTop;
   final Offset epBottom;
@@ -131,7 +224,7 @@ class WeldGeometryMetrics {
   /// Real 2D intersection area between EXT and INT penetration zones (mm²).
   final double overlapAreaMm2;
 
-  // Misalignment (API 5L § 9.10.2 / Fig. 4c)
+  // Misalignment (API 5L 46th Ed. § 9.13.3 / Figure 4 d)
   final Offset interLeft;
   final Offset interRight;
   final double yExtTargetNorm;
@@ -178,6 +271,9 @@ class WeldGeometryMetrics {
   final bool hasInvalidPenetrationExt;
   final bool hasInvalidPenetrationInt;
   final bool hasMisalignmentOverlapGap;
+
+  /// ISO 17025 self-check warnings for inverted/degenerate handles or missing image metadata.
+  final List<String> reliabilityWarnings;
 
   const WeldGeometryMetrics({
     required this.isValidEpReel,
@@ -239,6 +335,7 @@ class WeldGeometryMetrics {
     required this.hasInvalidPenetrationExt,
     required this.hasInvalidPenetrationInt,
     required this.hasMisalignmentOverlapGap,
+    this.reliabilityWarnings = const [],
   });
 
   /// Returns a machine-readable map with raw floating-point numbers suitable
@@ -295,6 +392,7 @@ class WeldGeometryMetrics {
       'hasConcaveCapInt': hasConcaveCapInt,
       'hasLackOfFusion': hasLackOfFusion,
       'hasMisalignmentOverlapGap': hasMisalignmentOverlapGap,
+      'reliabilityWarnings': reliabilityWarnings,
     };
   }
 }
@@ -669,6 +767,209 @@ class WeldGeometryService {
     return (areaNorm * scaleX * scaleY, maxDepthNorm * scaleY);
   }
 
+  /// Evaluates weld seam dimensional compliance strictly against
+  /// **API Specification 5L, 46th Edition (April 2018, incl. Errata 1)**.
+  ///
+  /// Uses [specifiedWallThicknessMm] (`t`, nominal thickness) per API 5L tables.
+  /// If omitted or invalid, falls back to [metrics.epReelMm] and marks
+  /// `usedNominalThickness = false` so the distinction remains explicit.
+  static Api5lComplianceResult evaluateApi5lCompliance({
+    required WeldGeometryMetrics metrics,
+    double? specifiedWallThicknessMm,
+    Api5lProfile profile = Api5lProfile.standard,
+    bool isPipeEnd = false,
+    double? radialOffsetMm,
+    double? undercutMm,
+  }) {
+    final nomValid = specifiedWallThicknessMm != null &&
+        specifiedWallThicknessMm.isFinite &&
+        specifiedWallThicknessMm > 0;
+    final usedNominal = nomValid;
+    final t = nomValid ? specifiedWallThicknessMm : metrics.epReelMm;
+
+    if (!metrics.getIsValid || t <= 0) {
+      return Api5lComplianceResult(
+        profile: profile,
+        isPipeEnd: isPipeEnd,
+        usedNominalThickness: usedNominal,
+        referenceThicknessMm: t > 0 ? t : 0.0,
+        maxSurepExtMm: 0.0,
+        maxSurepIntMm: 0.0,
+        maxDesaxageMm: 0.0,
+        maxRadialOffsetMm: 0.0,
+        overallStatus: Api5lStatus.invalidInput,
+        items: const [
+          Api5lCheckItem(
+            clause: 'API 5L § 9.13',
+            label: 'Étalonnage / Épaisseur spécifiée t',
+            status: Api5lStatus.invalidInput,
+            note: 'Épaisseur réelle et/ou repères d\'étalonnage invalides.',
+          ),
+        ],
+      );
+    }
+
+    // Table 16 (§ 9.13.2.2) — Max weld bead height (except at pipe ends)
+    final double maxExtMm = isPipeEnd ? 0.5 : (t <= 13.0 ? 3.5 : 4.5);
+    final double maxIntMm = isPipeEnd ? 0.5 : 3.5;
+
+    // § 9.13.3 — Max misalignment of SAW/COW weld beads (Fig. 4d / 4e)
+    final double maxMisalignMm = t <= 20.0 ? 3.0 : 4.0;
+
+    // § 9.13.1 — Max radial offset of strip/plate edges (Table 14 / J.5 / N.5)
+    final double maxRadialMm;
+    if (profile == Api5lProfile.annexJ || profile == Api5lProfile.annexN) {
+      if (t <= 13.0) {
+        maxRadialMm = 1.3;
+      } else if (t <= 20.0) {
+        maxRadialMm = 0.1 * t;
+      } else {
+        maxRadialMm = 2.0;
+      }
+    } else {
+      if (t <= 15.0) {
+        maxRadialMm = 1.5;
+      } else if (t <= 25.0) {
+        maxRadialMm = 0.1 * t;
+      } else {
+        maxRadialMm = 2.5;
+      }
+    }
+
+    final items = <Api5lCheckItem>[];
+
+    // 1. External bead height (§ 9.13.2.2 a, d, e / Table 16)
+    final extStatus = (metrics.surepExtMm < 0 || metrics.surepExtMm > maxExtMm)
+        ? Api5lStatus.fail
+        : Api5lStatus.pass;
+    items.add(Api5lCheckItem(
+      clause: isPipeEnd ? '§ 9.13.2.2 e)' : '§ 9.13.2.2 a), d) / Table 16',
+      label: 'Surépaisseur EXT',
+      measuredMm: metrics.surepExtMm,
+      minAllowedMm: 0.0,
+      maxAllowedMm: maxExtMm,
+      status: extStatus,
+      note: metrics.surepExtMm < 0
+          ? 'Sous-épaisseur / sommet sous la surface adjacente.'
+          : (metrics.surepExtMm > maxExtMm ? 'Dépasse la hauteur maximale autorisée (meulage possible).' : 'Conforme'),
+    ));
+
+    // 2. Internal bead height (§ 9.13.2.2 a, c / Table 16)
+    final intStatus = (metrics.surepIntMm < 0 || metrics.surepIntMm > maxIntMm)
+        ? Api5lStatus.fail
+        : Api5lStatus.pass;
+    items.add(Api5lCheckItem(
+      clause: isPipeEnd ? '§ 9.13.2.2 c)' : '§ 9.13.2.2 a), c) / Table 16',
+      label: 'Surépaisseur INT',
+      measuredMm: metrics.surepIntMm,
+      minAllowedMm: 0.0,
+      maxAllowedMm: maxIntMm,
+      status: intStatus,
+      note: metrics.surepIntMm < 0
+          ? 'Sous-épaisseur / sommet sous la surface adjacente.'
+          : (metrics.surepIntMm > maxIntMm ? 'Dépasse la hauteur maximale autorisée (meulage possible).' : 'Conforme'),
+    ));
+
+    // 3. Misalignment (§ 9.13.3 / Fig. 4 d)
+    final misStatus = metrics.desaxageMm > maxMisalignMm ? Api5lStatus.fail : Api5lStatus.pass;
+    items.add(Api5lCheckItem(
+      clause: '§ 9.13.3 / Fig. 4 d)',
+      label: 'Désaxage des cordons',
+      measuredMm: metrics.desaxageMm,
+      minAllowedMm: 0.0,
+      maxAllowedMm: maxMisalignMm,
+      status: misStatus,
+      note: misStatus == Api5lStatus.fail
+          ? 'Dépasse la limite de ${maxMisalignMm.toStringAsFixed(1)} mm pour t = ${t.toStringAsFixed(2)} mm.'
+          : 'Conforme (sous réserve de fusion complète confirmée par CND).',
+    ));
+
+    // 4. Fusion & complete penetration (§ 9.13.3 / § 10.2.5)
+    final fusionStatus = metrics.hasLackOfFusion ? Api5lStatus.fail : Api5lStatus.pass;
+    items.add(Api5lCheckItem(
+      clause: '§ 9.13.3 / § 10.2.5',
+      label: 'Fusion / Recouvrement 2D',
+      measuredMm: metrics.actualOverlapDepthMm,
+      minAllowedMm: 0.0,
+      status: fusionStatus,
+      note: metrics.hasMisalignmentOverlapGap
+          ? 'Alerte : pExt+pInt > t mais recouvrement 2D réel nul.'
+          : (metrics.hasLackOfFusion
+              ? 'Interpénétration signée ≤ 0 mm (risque manque de fusion).'
+              : 'Recouvrement géométrique effectif détecté.'),
+    ));
+
+    // 5. Optional Radial Offset / Hi-Lo (§ 9.13.1 / Table 14, J.5, N.5)
+    if (radialOffsetMm != null && radialOffsetMm.isFinite) {
+      final roStatus = radialOffsetMm > maxRadialMm ? Api5lStatus.fail : Api5lStatus.pass;
+      final tableName = profile == Api5lProfile.annexJ
+          ? 'Table J.5'
+          : (profile == Api5lProfile.annexN ? 'Table N.5' : 'Table 14');
+      items.add(Api5lCheckItem(
+        clause: '§ 9.13.1 / $tableName',
+        label: 'Décalage radial (Hi-Lo)',
+        measuredMm: radialOffsetMm,
+        minAllowedMm: 0.0,
+        maxAllowedMm: maxRadialMm,
+        status: roStatus,
+        note: roStatus == Api5lStatus.fail ? 'Dépasse la limite $tableName.' : 'Conforme',
+      ));
+    } else {
+      items.add(Api5lCheckItem(
+        clause: '§ 9.13.1 / Fig. 4 b)',
+        label: 'Décalage radial (Hi-Lo)',
+        maxAllowedMm: maxRadialMm,
+        status: Api5lStatus.notMeasured,
+        note: 'Non mesuré (limite : ≤ ${maxRadialMm.toStringAsFixed(2)} mm).',
+      ));
+    }
+
+    // 6. Optional Undercut (§ 9.10.2)
+    if (undercutMm != null && undercutMm.isFinite) {
+      final Api5lStatus ucStatus;
+      final String ucNote;
+      if (undercutMm <= 0.4) {
+        ucStatus = Api5lStatus.pass;
+        ucNote = 'Acceptable quelle que soit la longueur (§ 9.10.2 a).';
+      } else if (undercutMm <= 0.8 && undercutMm <= 0.1 * t) {
+        ucStatus = Api5lStatus.conditional;
+        ucNote = 'Acceptable sous conditions : long. ≤ 0,5t et max 2 / 300 mm (§ 9.10.2 b).';
+      } else {
+        ucStatus = Api5lStatus.fail;
+        ucNote = 'Classé défaut (§ 9.10.2 c).';
+      }
+      items.add(Api5lCheckItem(
+        clause: '§ 9.10.2',
+        label: 'Caniveau (Undercut)',
+        measuredMm: undercutMm,
+        minAllowedMm: 0.0,
+        maxAllowedMm: math.min(0.8, 0.1 * t),
+        status: ucStatus,
+        note: ucNote,
+      ));
+    }
+
+    // Overall status
+    final hasFail = items.any((i) => i.status == Api5lStatus.fail);
+    final hasCond = items.any((i) => i.status == Api5lStatus.conditional);
+    final overall = hasFail
+        ? Api5lStatus.fail
+        : (hasCond ? Api5lStatus.conditional : Api5lStatus.pass);
+
+    return Api5lComplianceResult(
+      profile: profile,
+      isPipeEnd: isPipeEnd,
+      usedNominalThickness: usedNominal,
+      referenceThicknessMm: t,
+      maxSurepExtMm: maxExtMm,
+      maxSurepIntMm: maxIntMm,
+      maxDesaxageMm: maxMisalignMm,
+      maxRadialOffsetMm: maxRadialMm,
+      overallStatus: overall,
+      items: items,
+    );
+  }
+
   /// Main entry point: computes all calibrated primary and derived metrics in one pass.
   static WeldGeometryMetrics compute(WeldGeometryInput input) {
     final epReelValid = input.epReelMm != null && input.epReelMm!.isFinite && input.epReelMm! > 0;
@@ -884,6 +1185,33 @@ class WeldGeometryService {
     final hasLackOfFusion = isValid && (interpenetrationSignedMm <= 0 || overlapAreaMm2 <= 0);
     final hasMisalignmentOverlapGap = isValid && interpenetrationSignedMm > 0 && overlapAreaMm2 <= 0.01;
 
+    // Reliability self-audit warnings (ISO 17025)
+    final warnings = <String>[];
+    if (!epReelValid) {
+      warnings.add('Épaisseur réelle invalide ou manquante (> 0 mm requis).');
+    }
+    if (!spanValid) {
+      warnings.add('Repères jaunes d\'épaisseur trop rapprochés.');
+    }
+    if (input.epBottom.dy <= input.epTop.dy) {
+      warnings.add('Surfaces inversées : le repère bas (INT) est au-dessus du repère haut (EXT).');
+    }
+    if (input.extRight.dx <= input.extLeft.dx) {
+      warnings.add('Pieds de cordon EXT inversés (gauche ≥ droite).');
+    }
+    if (input.intRight.dx <= input.intLeft.dx) {
+      warnings.add('Pieds de cordon INT inversés (gauche ≥ droite).');
+    }
+    if (input.imageWidthPx == null || input.imageHeightPx == null) {
+      warnings.add('Dimensions pixels image non chargées : résolution mm/px indisponible.');
+    }
+    if (isValid && (aspectRatioExt != null && (aspectRatioExt > 8.0 || aspectRatioExt < 0.25))) {
+      warnings.add('Ratio L/P EXT inhabituel (${aspectRatioExt.toStringAsFixed(2)}) : vérifier le ratio d\'image et les repères.');
+    }
+    if (isValid && hasMisalignmentOverlapGap) {
+      warnings.add('Désaxage critique : pExt + pInt > t mais recouvrement 2D réel nul.');
+    }
+
     return WeldGeometryMetrics(
       isValidEpReel: epReelValid,
       isValidThicknessSpan: spanValid,
@@ -944,6 +1272,7 @@ class WeldGeometryService {
       hasInvalidPenetrationExt: hasInvalidPenExt,
       hasInvalidPenetrationInt: hasInvalidPenInt,
       hasMisalignmentOverlapGap: hasMisalignmentOverlapGap,
+      reliabilityWarnings: warnings,
     );
   }
 }

@@ -99,6 +99,15 @@ class ScientificExportService {
     'has_concave_cap_int',
     'has_lack_of_fusion',
     'has_misalignment_overlap_gap',
+    // API 5L (46th Ed. 2018) compliance evaluation
+    'api5l_profile',
+    'api5l_ref_t_mm',
+    'api5l_surep_ext_max_mm',
+    'api5l_surep_int_max_mm',
+    'api5l_desaxage_max_mm',
+    'api5l_radial_offset_max_mm',
+    'api5l_status',
+    'reliability_warnings_count',
     'measure_data_version',
   ];
 
@@ -172,6 +181,27 @@ class ScientificExportService {
           (desaxageMm != null && epReel != null && epReel > 0) ? (desaxageMm / epReel) * 100.0 : null,
         );
 
+        final epNom = WeldGeometryService.parseDecimal(e.epNominale);
+        final api5lMap = _extractApi5lMap(e);
+        final warningsCount = (metricsMap?['reliabilityWarnings'] is List)
+            ? (metricsMap!['reliabilityWarnings'] as List).length
+            : 0;
+
+        // Compute API 5L limits from nominal thickness (or epReel fallback) when not stored
+        String apiProfileStr = api5lMap?['profile']?.toString() ?? 'standard';
+        double? apiRefT = _pickNum(api5lMap, 'referenceThicknessMm', epNom ?? epReel);
+        double? apiMaxExt = _pickNum(api5lMap, 'maxSurepExtMm', apiRefT != null && apiRefT > 0 ? (apiRefT <= 13.0 ? 3.5 : 4.5) : null);
+        double? apiMaxInt = _pickNum(api5lMap, 'maxSurepIntMm', apiRefT != null && apiRefT > 0 ? 3.5 : null);
+        double? apiMaxMis = _pickNum(api5lMap, 'maxDesaxageMm', apiRefT != null && apiRefT > 0 ? (apiRefT <= 20.0 ? 3.0 : 4.0) : null);
+        double? apiMaxRad = _pickNum(
+          api5lMap,
+          'maxRadialOffsetMm',
+          apiRefT != null && apiRefT > 0
+              ? (apiRefT <= 15.0 ? 1.5 : (apiRefT <= 25.0 ? 0.1 * apiRefT : 2.5))
+              : null,
+        );
+        String apiStatusStr = api5lMap?['overallStatus']?.toString() ?? '';
+
         final row = <String>[
           _csvCell(pvLabel),
           _csvCell(r.typeRapport),
@@ -181,7 +211,7 @@ class ScientificExportService {
           _csvCell(e.metalNuance.trim().isNotEmpty ? e.metalNuance.trim() : r.nuance.trim()),
           _csvCell(e.numero.toString()),
           _fmtNum(WeldGeometryService.parseDecimal(e.diametreTube), 2),
-          _fmtNum(WeldGeometryService.parseDecimal(e.epNominale), 2),
+          _fmtNum(epNom, 2),
           _fmtNum(epReel, 3),
           _fmtNum(grossissement, 3),
           _fmtNum(v, 3),
@@ -231,6 +261,14 @@ class ScientificExportService {
           _fmtBool(metricsMap?['hasConcaveCapInt']),
           _fmtBool(metricsMap?['hasLackOfFusion']),
           _fmtBool(metricsMap?['hasMisalignmentOverlapGap']),
+          _csvCell(apiProfileStr),
+          _fmtNum(apiRefT, 2),
+          _fmtNum(apiMaxExt, 2),
+          _fmtNum(apiMaxInt, 2),
+          _fmtNum(apiMaxMis, 2),
+          _fmtNum(apiMaxRad, 2),
+          _csvCell(apiStatusStr),
+          warningsCount.toString(),
           _csvCell(metricsMap?['_version']?.toString() ?? ''),
         ];
         buffer.writeln(row.join(','));
@@ -306,6 +344,17 @@ class ScientificExportService {
         message: 'Erreur lors de l\'export CSV : $e',
       );
     }
+  }
+
+  static Map<String, dynamic>? _extractApi5lMap(Echantillon e) {
+    if (e.measureData.trim().isEmpty) return null;
+    try {
+      final decoded = jsonDecode(e.measureData);
+      if (decoded is Map<String, dynamic> && decoded['api5l'] is Map) {
+        return Map<String, dynamic>.from(decoded['api5l'] as Map);
+      }
+    } catch (_) {}
+    return null;
   }
 
   /// Extracts `metrics` from v2 JSON, or retroactively recomputes from v1 Bézier points.

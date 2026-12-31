@@ -115,6 +115,11 @@ void main() {
     expect(col('dilution_ext_pct'), '71.43');
     expect(col('overlap_area_mm2'), '5.000');
     expect(col('has_lack_of_fusion'), '0');
+    expect(col('api5l_profile'), 'standard');
+    expect(col('api5l_ref_t_mm'), '9.50');
+    expect(col('api5l_surep_ext_max_mm'), '3.50');
+    expect(col('api5l_desaxage_max_mm'), '3.00');
+    expect(col('api5l_radial_offset_max_mm'), '1.50');
     expect(col('measure_data_version'), '2');
   });
 

@@ -207,4 +207,113 @@ void main() {
       );
     });
   });
+
+  group('API 5L 46th Ed. (2018) compliance evaluator & reliability', () {
+    test('evaluates Table 16, Table 14, and § 9.13.3 limits across wall thickness boundaries', () {
+      final mOk = WeldGeometryService.compute(_makeInput(epReelMm: 10.0));
+      final r10 = WeldGeometryService.evaluateApi5lCompliance(
+        metrics: mOk,
+        specifiedWallThicknessMm: 10.0,
+      );
+      expect(r10.usedNominalThickness, isTrue);
+      expect(r10.maxSurepExtMm, 3.5);
+      expect(r10.maxSurepIntMm, 3.5);
+      expect(r10.maxDesaxageMm, 3.0);
+      expect(r10.maxRadialOffsetMm, 1.5);
+      expect(r10.isCompliant, isTrue);
+
+      // t = 18 mm (> 13, <= 20): EXT max 4.5, INT max 3.5, misalign max 3.0, Table 14 radial = 0.1*18 = 1.8
+      final r18 = WeldGeometryService.evaluateApi5lCompliance(
+        metrics: mOk,
+        specifiedWallThicknessMm: 18.0,
+        radialOffsetMm: 1.7,
+      );
+      expect(r18.maxSurepExtMm, 4.5);
+      expect(r18.maxSurepIntMm, 3.5);
+      expect(r18.maxDesaxageMm, 3.0);
+      expect(r18.maxRadialOffsetMm, closeTo(1.8, 1e-4));
+      expect(r18.isCompliant, isTrue);
+
+      // t = 28 mm (> 25): misalign max 4.0, Table 14 radial = 2.5, Annex J/N radial = 2.0
+      final r28Std = WeldGeometryService.evaluateApi5lCompliance(
+        metrics: mOk,
+        specifiedWallThicknessMm: 28.0,
+        radialOffsetMm: 2.3,
+      );
+      expect(r28Std.maxDesaxageMm, 4.0);
+      expect(r28Std.maxRadialOffsetMm, 2.5);
+      expect(r28Std.isCompliant, isTrue);
+
+      final r28AnnexJ = WeldGeometryService.evaluateApi5lCompliance(
+        metrics: mOk,
+        specifiedWallThicknessMm: 28.0,
+        profile: Api5lProfile.annexJ,
+        radialOffsetMm: 2.3,
+      );
+      expect(r28AnnexJ.maxRadialOffsetMm, 2.0);
+      expect(r28AnnexJ.overallStatus, Api5lStatus.fail);
+
+      // Pipe end (§ 9.13.2.2 c/e): max 0.5 mm -> 2.5 mm crown fails
+      final rEnd = WeldGeometryService.evaluateApi5lCompliance(
+        metrics: mOk,
+        specifiedWallThicknessMm: 10.0,
+        isPipeEnd: true,
+      );
+      expect(rEnd.maxSurepExtMm, 0.5);
+      expect(rEnd.maxSurepIntMm, 0.5);
+      expect(rEnd.overallStatus, Api5lStatus.fail);
+    });
+
+    test('classifies Annex N radial offset (t <= 13 -> 1.3 mm) and § 9.10.2 undercuts', () {
+      final m = WeldGeometryService.compute(_makeInput(epReelMm: 10.0));
+      final failRad = WeldGeometryService.evaluateApi5lCompliance(
+        metrics: m,
+        specifiedWallThicknessMm: 12.0,
+        profile: Api5lProfile.annexN,
+        radialOffsetMm: 1.4,
+      );
+      expect(failRad.maxRadialOffsetMm, 1.3);
+      expect(failRad.overallStatus, Api5lStatus.fail);
+
+      final ucPass = WeldGeometryService.evaluateApi5lCompliance(
+        metrics: m,
+        specifiedWallThicknessMm: 10.0,
+        undercutMm: 0.4,
+      );
+      expect(ucPass.overallStatus, Api5lStatus.pass);
+
+      final ucCond = WeldGeometryService.evaluateApi5lCompliance(
+        metrics: m,
+        specifiedWallThicknessMm: 10.0,
+        undercutMm: 0.6,
+      );
+      expect(ucCond.overallStatus, Api5lStatus.conditional);
+
+      final ucFail = WeldGeometryService.evaluateApi5lCompliance(
+        metrics: m,
+        specifiedWallThicknessMm: 10.0,
+        undercutMm: 0.9,
+      );
+      expect(ucFail.overallStatus, Api5lStatus.fail);
+    });
+
+    test('fails § 9.13.2.2 a) on negative reinforcement and reports inverted handle reliability warnings', () {
+      final concave = WeldGeometryService.compute(_makeInput(
+        extTop: const Offset(0.5, 0.32),
+      ));
+      final res = WeldGeometryService.evaluateApi5lCompliance(
+        metrics: concave,
+        specifiedWallThicknessMm: 10.0,
+      );
+      expect(res.overallStatus, Api5lStatus.fail);
+
+      final inverted = WeldGeometryService.compute(_makeInput(
+        epTop: const Offset(0.5, 0.7),
+        epBottom: const Offset(0.5, 0.3),
+        extLeft: const Offset(0.7, 0.3),
+        extRight: const Offset(0.3, 0.3),
+      ));
+      expect(inverted.reliabilityWarnings.length, greaterThanOrEqualTo(2));
+    });
+  });
 }

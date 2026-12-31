@@ -45,6 +45,8 @@ class PhotoMeasureScreen extends StatefulWidget {
   final double photoHeightPdf; // hauteur slider PDF (ex: 150 px)
   final String initialGrossissement;
   final String initialEpReel;
+  final String initialEpNominale;
+  final int photosPerRow;
   final String initialSurepExt;
   final String initialSurepInt;
   final String initialLargeurExt;
@@ -62,6 +64,8 @@ class PhotoMeasureScreen extends StatefulWidget {
     this.photoHeightPdf = 150,
     this.initialGrossissement = '1,8',
     this.initialEpReel = '11',
+    this.initialEpNominale = '',
+    this.photosPerRow = 2,
     this.initialSurepExt = '1,66',
     this.initialSurepInt = '1,66',
     this.initialLargeurExt = '15',
@@ -421,6 +425,24 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
   // Dernières métriques calculées par le moteur unique WeldGeometryService
   WeldGeometryMetrics? _latestMetrics;
 
+  // Paramètres API 5L (46e éd., 2018)
+  Api5lProfile _api5lProfile = Api5lProfile.standard;
+  bool _api5lIsPipeEnd = false;
+
+  double? get _specifiedThicknessMm {
+    final nom = WeldGeometryService.parseDecimal(widget.initialEpNominale);
+    if (nom != null && nom > 0) return nom;
+    return null;
+  }
+
+  Api5lComplianceResult _evaluateApi5l(WeldGeometryMetrics m) =>
+      WeldGeometryService.evaluateApi5lCompliance(
+        metrics: m,
+        specifiedWallThicknessMm: _specifiedThicknessMm,
+        profile: _api5lProfile,
+        isPipeEnd: _api5lIsPipeEnd,
+      );
+
   double _resolveImageAspect({Size? canvasSize}) {
     if (_loadedUiImage != null && _loadedUiImage!.height > 0) {
       return _loadedUiImage!.width / _loadedUiImage!.height;
@@ -584,6 +606,17 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
           if (data['displayFilter'] is String) {
             _displayFilter = data['displayFilter'];
           }
+          if (data['api5lProfile'] is String) {
+            final p = data['api5lProfile'] as String;
+            if (p == Api5lProfile.annexJ.name) {
+              _api5lProfile = Api5lProfile.annexJ;
+            } else if (p == Api5lProfile.annexN.name) {
+              _api5lProfile = Api5lProfile.annexN;
+            }
+          }
+          if (data['api5lIsPipeEnd'] is bool) {
+            _api5lIsPipeEnd = data['api5lIsPipeEnd'] as bool;
+          }
         }
       } catch (e) {
         debugPrint('Erreur chargement initialMeasureData: $e');
@@ -641,7 +674,7 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
     final imageAspect = (_loadedUiImage != null && _loadedUiImage!.height > 0)
         ? _loadedUiImage!.width / _loadedUiImage!.height
         : 1.0;
-    const double pdfPhotoBoxWidthPt = 262.04;
+    final double pdfPhotoBoxWidthPt = widget.photosPerRow >= 4 ? 127.0 : 262.04;
     final double pdfPhotoBoxHeightPt = ((widget.photoHeightPdf * 0.51).clamp(36.0, 153.0) - 6.0).clamp(30.0, 150.0);
     final double boxAspect = pdfPhotoBoxWidthPt / pdfPhotoBoxHeightPt;
     final double pdfImageHeightPt = (imageAspect > boxAspect)
@@ -896,7 +929,7 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
     // Interpénétration : affiche la valeur signée réelle (négative = ligament non fondu)
     _interpCtrl.text = WeldGeometryService.formatDecimal(metrics.interpenetrationSignedMm);
 
-    // Désaxage (API 5L § 9.10.2 / Figure 4c)
+    // Désaxage (API 5L 46e éd. § 9.13.3 / Figure 4 d)
     _desaxageCtrl.text = WeldGeometryService.formatDecimal(metrics.desaxageMm);
 
     _isUpdatingFromScript = false;
@@ -1892,6 +1925,168 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
                       ],
                     ),
                   ),
+                  const SizedBox(height: 12),
+
+                  // 5. Verdict automatique API 5L (46e éd., 2018)
+                  StatefulBuilder(
+                    builder: (bCtx, setDialogState) {
+                      final api = _evaluateApi5l(metrics);
+                      final isPass = api.isCompliant;
+                      final accent = isPass
+                          ? Colors.green
+                          : (api.overallStatus == Api5lStatus.conditional ? Colors.orange : Colors.red);
+
+                      String statusBadge(Api5lStatus st) {
+                        switch (st) {
+                          case Api5lStatus.pass:
+                            return 'OK';
+                          case Api5lStatus.fail:
+                            return 'NC';
+                          case Api5lStatus.conditional:
+                            return 'COND.';
+                          case Api5lStatus.notMeasured:
+                            return 'N/M';
+                          case Api5lStatus.invalidInput:
+                            return 'INV.';
+                        }
+                      }
+
+                      Color statusColor(Api5lStatus st) {
+                        switch (st) {
+                          case Api5lStatus.pass:
+                            return Colors.green.shade700;
+                          case Api5lStatus.fail:
+                            return Colors.red.shade700;
+                          case Api5lStatus.conditional:
+                            return Colors.orange.shade800;
+                          default:
+                            return Colors.grey.shade600;
+                        }
+                      }
+
+                      return Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: accent.withValues(alpha: 0.06),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: accent.withValues(alpha: 0.5)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(isPass ? Icons.verified_rounded : Icons.warning_amber_rounded,
+                                    color: accent, size: 18),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    'Conformité API 5L (46e éd. 2018) — ${isPass ? "CONFORME" : (api.overallStatus == Api5lStatus.conditional ? "SOUS CONDITION" : "NON CONFORME")}',
+                                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5, color: accent),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                DropdownButton<Api5lProfile>(
+                                  value: _api5lProfile,
+                                  isDense: true,
+                                  underline: const SizedBox.shrink(),
+                                  style: const TextStyle(fontSize: 11.5, color: AppTheme.primaryNavy, fontWeight: FontWeight.w600),
+                                  items: const [
+                                    DropdownMenuItem(value: Api5lProfile.standard, child: Text('Standard (Table 14)')),
+                                    DropdownMenuItem(value: Api5lProfile.annexJ, child: Text('Annexe J (Table J.5)')),
+                                    DropdownMenuItem(value: Api5lProfile.annexN, child: Text('Annexe N (Table N.5)')),
+                                  ],
+                                  onChanged: (val) {
+                                    if (val == null) return;
+                                    setState(() => _api5lProfile = val);
+                                    setDialogState(() {});
+                                  },
+                                ),
+                                FilterChip(
+                                  label: const Text('Extrémité tube (≤0,5 mm)', style: TextStyle(fontSize: 10.5)),
+                                  selected: _api5lIsPipeEnd,
+                                  visualDensity: VisualDensity.compact,
+                                  onSelected: (sel) {
+                                    setState(() => _api5lIsPipeEnd = sel);
+                                    setDialogState(() {});
+                                  },
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              api.usedNominalThickness
+                                  ? 'Référence épaisseur spécifiée t = ${api.referenceThicknessMm.toStringAsFixed(2)} mm (nominale).'
+                                  : '⚠️ Épaisseur nominale non renseignée : seuils évalués sur E_réel = ${api.referenceThicknessMm.toStringAsFixed(2)} mm.',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontStyle: FontStyle.italic,
+                                color: api.usedNominalThickness ? Colors.grey.shade700 : Colors.orange.shade900,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            ...api.items.map((item) => Padding(
+                                  padding: const EdgeInsets.symmetric(vertical: 2),
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 44,
+                                        alignment: Alignment.center,
+                                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: statusColor(item.status).withValues(alpha: 0.12),
+                                          borderRadius: BorderRadius.circular(4),
+                                        ),
+                                        child: Text(
+                                          statusBadge(item.status),
+                                          style: TextStyle(
+                                            fontSize: 9.5,
+                                            fontWeight: FontWeight.bold,
+                                            color: statusColor(item.status),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: Text(
+                                          '${item.label} (${item.clause})',
+                                          style: const TextStyle(fontSize: 11),
+                                        ),
+                                      ),
+                                      Text(
+                                        item.measuredMm != null
+                                            ? '${item.measuredMm!.toStringAsFixed(2)}${item.maxAllowedMm != null ? " / ≤${item.maxAllowedMm!.toStringAsFixed(2)}" : ""} mm'
+                                            : (item.maxAllowedMm != null ? '≤${item.maxAllowedMm!.toStringAsFixed(2)} mm' : '—'),
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                          color: statusColor(item.status),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                )),
+                            if (metrics.reliabilityWarnings.isNotEmpty) ...[
+                              const SizedBox(height: 6),
+                              const Divider(height: 1),
+                              const SizedBox(height: 4),
+                              ...metrics.reliabilityWarnings.map((w) => Text(
+                                    '• $w',
+                                    style: TextStyle(fontSize: 10.5, color: Colors.orange.shade900),
+                                  )),
+                            ],
+                          ],
+                        ),
+                      );
+                    },
+                  ),
                 ],
               ),
             ),
@@ -2309,19 +2504,30 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Wrap(
-          spacing: 5,
-          runSpacing: 5,
-          children: [
-            chip('Aire ∩', '${m.overlapAreaMm2.toStringAsFixed(1)} mm²', warn: m.overlapAreaMm2 <= 0),
-            chip('Dil. EXT', m.dilutionExtPct != null ? '${m.dilutionExtPct!.toStringAsFixed(1)}%' : '—'),
-            chip('Dil. INT', m.dilutionIntPct != null ? '${m.dilutionIntPct!.toStringAsFixed(1)}%' : '—'),
-            chip('θ EXT', '${m.toeAngleExtLeftDeg.toStringAsFixed(0)}°/${m.toeAngleExtRightDeg.toStringAsFixed(0)}°'),
-            chip('L/P EXT', m.aspectRatioExt != null ? m.aspectRatioExt!.toStringAsFixed(2) : '—'),
-            chip('Désax.', '${m.desaxagePct.toStringAsFixed(1)}% t'),
-            if (m.uncertainty1PxMm != null)
-              chip('±1px', '${m.uncertainty1PxMm!.toStringAsFixed(3)} mm'),
-          ],
+        Builder(
+          builder: (_) {
+            final api = _evaluateApi5l(m);
+            final ok = api.isCompliant;
+            return Wrap(
+              spacing: 5,
+              runSpacing: 5,
+              children: [
+                chip(
+                  'API 5L',
+                  ok ? 'OK' : (api.overallStatus == Api5lStatus.conditional ? 'COND.' : 'NC'),
+                  warn: !ok,
+                ),
+                chip('Aire ∩', '${m.overlapAreaMm2.toStringAsFixed(1)} mm²', warn: m.overlapAreaMm2 <= 0),
+                chip('Dil. EXT', m.dilutionExtPct != null ? '${m.dilutionExtPct!.toStringAsFixed(1)}%' : '—'),
+                chip('Dil. INT', m.dilutionIntPct != null ? '${m.dilutionIntPct!.toStringAsFixed(1)}%' : '—'),
+                chip('θ EXT', '${m.toeAngleExtLeftDeg.toStringAsFixed(0)}°/${m.toeAngleExtRightDeg.toStringAsFixed(0)}°'),
+                chip('L/P EXT', m.aspectRatioExt != null ? m.aspectRatioExt!.toStringAsFixed(2) : '—'),
+                chip('Désax.', '${m.desaxagePct.toStringAsFixed(1)}% t'),
+                if (m.uncertainty1PxMm != null)
+                  chip('±1px', '${m.uncertainty1PxMm!.toStringAsFixed(3)} mm'),
+              ],
+            );
+          },
         ),
         if (m.hasLackOfFusion || m.hasConcaveCapExt || m.hasConcaveCapInt)
           Padding(
@@ -2907,6 +3113,7 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
     }
 
     final finalMetrics = _computeCurrentMetrics(canvasSize: _lastCanvasSize);
+    final finalApi5l = _evaluateApi5l(finalMetrics);
     final measureDataMap = {
       'version': 2,
       'epTop': _offsetToList(_epTop),
@@ -2945,7 +3152,10 @@ class _PhotoMeasureScreenState extends State<PhotoMeasureScreen> {
       'repereThickness': _repereThickness,
       'repereTheme': _repereTheme,
       'displayFilter': _displayFilter,
+      'api5lProfile': _api5lProfile.name,
+      'api5lIsPipeEnd': _api5lIsPipeEnd,
       'metrics': finalMetrics.toScientificMap(),
+      'api5l': finalApi5l.toMap(),
     };
     final measureDataJson = jsonEncode(measureDataMap);
 
@@ -3278,7 +3488,7 @@ class _WeldOverlayPainter extends CustomPainter {
       }
     }
 
-    // ── Désaxage API 5L § 9.10.2 / Figure 4 c) ─────────────────────────────
+    // ── Désaxage API 5L 46e éd. § 9.13.3 / Figure 4 d) ───────────────────────
     if (showDesaxage) {
       final pIntG = Offset(
         imageRect.left + interLeft.dx * imageRect.width,
