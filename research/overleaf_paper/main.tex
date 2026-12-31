@@ -364,11 +364,11 @@ Table~\ref{tab:n11} reports every anonymized specimen measurement alongside coho
 
 \begin{table}[H]
 \centering
-\footnotesize
-\renewcommand{\arraystretch}{1.14}
 \caption{Complete anonymized real production dataset (\textbf{S01}--\textbf{S11}; API~5L PSL2 X70M, SAWH, $\varnothing 711.2\,\mathrm{mm}$, $t_{\mathrm{nom}} = 9.25\,\mathrm{mm}$, $E_{\mathrm{r\acute{e}el}} = 9.50\,\mathrm{mm}$, solid wire \texttt{S2Mo} + granular flux). All 11 specimens pass API~5L Table~16 and \S~9.13.3 limits.}
 \label{tab:n11}
-\setlength{\tabcolsep}{4.2pt}
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{3.6pt}
+\resizebox{\textwidth}{!}{%
 \begin{tabular}{lcccccccccccc}
 \toprule
 ID & $G$ & $I_{\mathrm{INT}}$ & $s_{\mathrm{EXT}}$ & $s_{\mathrm{INT}}$ & $L_{\mathrm{EXT}}$ & $L_{\mathrm{INT}}$ & $p_{\mathrm{EXT}}$ & $p_{\mathrm{INT}}$ & $(L/P)_{\mathrm{EXT}}$ & $(L/P)_{\mathrm{INT}}$ & $d$ & $\Delta_{\mathrm{vert}}$ \\
@@ -388,11 +388,13 @@ S11 & 2.20 & 680 & 1.85 & 1.19 & 14.40 & 11.15 & 5.22 & 6.07 & 2.76 & 1.84 & 1.8
 \midrule
 \textbf{Mean} & 2.09 & --- & 1.58 & 1.38 & 14.82 & 11.24 & 5.32 & 5.39 & 2.80 & 2.10 & 1.05 & 1.21 \\
 \textbf{SD}   & 0.12 & --- & 0.33 & 0.23 & 0.51  & 0.48  & 0.28 & 0.55 & 0.22 & 0.19 & 0.53 & 0.53 \\
-\textbf{Min--Max} & 1.90--2.26 & 650--680 & 1.05--1.95 & 0.91--1.76 & 13.99--15.81 & 10.10--12.08 & 4.84--5.84 & 4.49--6.09 & 2.45--3.26 & 1.84--2.43 & 0.11--1.87 & 0.43--1.90 \\
+\textbf{Min}  & 1.90 & 650 & 1.05 & 0.91 & 13.99 & 10.10 & 4.84 & 4.49 & 2.45 & 1.84 & 0.11 & 0.43 \\
+\textbf{Max}  & 2.26 & 680 & 1.95 & 1.76 & 15.81 & 12.08 & 5.84 & 6.09 & 3.26 & 2.43 & 1.87 & 1.90 \\
 \midrule
 \textbf{API 5L} & --- & --- & $\le 3.50$ & $\le 3.50$ & --- & --- & --- & --- & --- & --- & $\le 3.00$ & $>0$ \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \end{table}
 
 \begin{figure}[H]
